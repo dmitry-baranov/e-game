@@ -55,8 +55,17 @@ public class ExperimentManager {
     private java.util.concurrent.ExecutorService workers;
     private int nextSeriesOffset;
 
+    /**
+     * Сообщает, доступен ли экспериментальный режим в текущей конфигурации приложения.
+     *
+     * @return {@code true}, если операции с экспериментами разрешены
+     */
     public boolean enabled() { return enabled; }
 
+    /**
+     * После готовности приложения восстанавливает прерванные запуски и запускает диспетчер.
+     * При отключённом экспериментальном режиме не создаёт рабочие потоки.
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (!enabled) return;
@@ -66,19 +75,33 @@ public class ExperimentManager {
         dispatcher.scheduleWithFixedDelay(this::dispatchSafe, 0, 1, TimeUnit.SECONDS);
     }
 
-    /** После рестарта RUNNING возвращаются в очередь; игра и завершённые дни не пересоздаются. */
+    /**
+     * После рестарта атомарно возвращает RUNNING-запуски в очередь; игра и завершённые
+     * дни не пересоздаются. Поддерживается ровно один экземпляр экспериментального приложения.
+     */
     public void recover() {
         // Поддерживается ровно один экземпляр экспериментального приложения.
         transactions.executeWithoutResult(tx -> runs.requeueRunning());
     }
 
+    /**
+     * Останавливает диспетчер и рабочие потоки при завершении приложения.
+     * Уже прерванные RUNNING-запуски будут восстановлены следующим вызовом {@link #recover()}.
+     */
     @PreDestroy
     public void shutdown() {
         dispatcher.shutdownNow();
         if (workers != null) workers.shutdownNow();
     }
 
-    /** Новая серия сохраняет исходную конфигурацию и версии генератора/политик. */
+    /**
+     * Создаёт серию, сохраняя исходную конфигурацию и версии генератора, политики и модели.
+     * Для режима EVALUATE перед сохранением проверяет доступность обученной модели.
+     *
+     * @param config конфигурация новой экспериментальной серии
+     * @return сохранённая серия
+     * @throws IllegalArgumentException если конфигурация некорректна, не сериализуется или модель недоступна
+     */
     public ExperimentSeries create(ExperimentConfig config) {
         requireEnabled();
         config.validate();
@@ -93,6 +116,12 @@ public class ExperimentManager {
         return series.save(group);
     }
 
+    /**
+     * Запрашивает у ML-сервиса версию готовой модели для закрепления за оценочной серией.
+     *
+     * @return непустая версия активной модели
+     * @throws IllegalArgumentException если адрес не настроен, модель не готова или сервис недоступен
+     */
     private String activeModelVersion() {
         if (predictorUrl.isBlank()) throw new IllegalArgumentException("Для оценки нужна обученная модель");
         try {
@@ -113,11 +142,38 @@ public class ExperimentManager {
         }
     }
 
+    /**
+     * Возвращает все экспериментальные серии от новых к старым.
+     *
+     * @return список серий в порядке убывания идентификатора
+     */
     public List<ExperimentSeries> list() { requireEnabled(); return series.findAllByOrderByIdDesc(); }
+
+    /**
+     * Возвращает запуски указанной серии от новых к старым.
+     *
+     * @param id идентификатор серии
+     * @return список запусков серии
+     */
     public List<ExperimentRun> runs(Long id) { requireEnabled(); return runs.findBySeriesIdOrderByNumberDesc(id); }
+
+    /**
+     * Находит экспериментальную серию по идентификатору.
+     *
+     * @param id идентификатор серии
+     * @return найденная серия
+     * @throws java.util.NoSuchElementException если серия не существует
+     */
     public ExperimentSeries get(Long id) { requireEnabled(); return series.findById(id).orElseThrow(); }
 
-    /** Изменяет состояние под блокировкой; действующий день завершится атомарно. */
+    /**
+     * Изменяет состояние серии под блокировкой; уже начатый игровой день завершается атомарно.
+     * При остановке инвалидирует ожидающие пары и отменяет запуски в очереди.
+     *
+     * @param id идентификатор серии
+     * @param operation операция {@code pause}, {@code resume} или {@code stop}
+     * @throws IllegalArgumentException если передана неизвестная операция
+     */
     @Transactional
     public void change(Long id, String operation) {
         requireEnabled();
@@ -140,10 +196,27 @@ public class ExperimentManager {
         }
     }
 
+    /**
+     * Получает у ML-сервиса сводный отчёт о готовности обучающей выборки.
+     *
+     * @return JSON-отчёт ML-сервиса
+     */
     public JsonNode trainingReport() { requireEnabled(); return mlRequest("/training-report", "GET"); }
 
+    /**
+     * Получает у ML-сервиса список запусков обучения.
+     *
+     * @return JSON со списком запусков обучения
+     */
     public JsonNode trainingRuns() { requireEnabled(); return mlRequest("/training-runs", "GET"); }
 
+    /**
+     * Получает сведения о конкретном запуске обучения после проверки формата идентификатора.
+     *
+     * @param id UUID запуска обучения в строковом виде
+     * @return JSON с состоянием запуска
+     * @throws org.springframework.web.server.ResponseStatusException если идентификатор имеет неверный формат
+     */
     public JsonNode trainingRun(String id) {
         requireEnabled();
         try { java.util.UUID.fromString(id); }
@@ -152,7 +225,14 @@ public class ExperimentManager {
         return mlRequest("/training-runs/" + id, "GET");
     }
 
-    /** Обучение запускается только по явному запросу администратора и после проверки выборки. */
+    /**
+     * Запускает обучение по явному запросу администратора после проверки режима серии
+     * и наличия не менее двенадцати завершённых игр сбора данных.
+     *
+     * @param id идентификатор серии сбора данных
+     * @return JSON-ответ ML-сервиса о запуске обучения
+     * @throws IllegalArgumentException если серия не предназначена для сбора или данных недостаточно
+     */
     public JsonNode train(Long id) {
         requireEnabled();
         var group = get(id);
@@ -162,6 +242,15 @@ public class ExperimentManager {
         return mlRequest("/train", "POST");
     }
 
+    /**
+     * Выполняет служебный GET- или POST-запрос к ML-сервису и разбирает JSON-ответ.
+     * Прерывание потока восстанавливается перед преобразованием ошибки в прикладное исключение.
+     *
+     * @param path путь относительно настроенного адреса ML-сервиса
+     * @param method HTTP-метод; значение {@code POST} отправляет пустой POST, остальные значения дают GET
+     * @return разобранный JSON-ответ
+     * @throws IllegalArgumentException если сервис недоступен или вернул ошибку
+     */
     private JsonNode mlRequest(String path, String method) {
         try {
             var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -183,11 +272,20 @@ public class ExperimentManager {
         }
     }
 
+    /**
+     * Запрещает обращение к экспериментальному API, когда режим отключён конфигурацией.
+     *
+     * @throws org.springframework.web.server.ResponseStatusException если экспериментальный режим отключён
+     */
     private void requireEnabled() {
         if (!enabled) throw new org.springframework.web.server.ResponseStatusException(
             org.springframework.http.HttpStatus.NOT_FOUND, "Экспериментальный режим недоступен");
     }
 
+    /**
+     * Распределяет свободные глобальные слоты между активными сериями по кругу.
+     * Ошибки планирования журналируются и не завершают периодическую задачу диспетчера.
+     */
     private void dispatchSafe() {
         try {
             // Между активными сериями чередуем стартовую позицию. Слот берётся
@@ -207,7 +305,13 @@ public class ExperimentManager {
         } catch (Exception e) { log.error("Ошибка планировщика экспериментов", e); }
     }
 
-    /** Занятый слот либо передаётся рабочему потоку, либо освобождается здесь. */
+    /**
+     * Выдаёт запуск серии занявшему слот рабочему потоку; если работа не получена,
+     * слот освобождается непосредственно в этом методе.
+     *
+     * @param group активная экспериментальная серия
+     * @return {@code true}, если запуск передан рабочему потоку
+     */
     private boolean startGame(ExperimentSeries group) {
         try {
             ExperimentConfig config = mapper.readValue(group.getConfigJson(), ExperimentConfig.class);
@@ -233,6 +337,12 @@ public class ExperimentManager {
         }
     }
 
+    /**
+     * Последовательно проводит дни одной игры, каждый в собственной транзакции,
+     * и при сбое переводит запуск в повтор или ошибку.
+     *
+     * @param id идентификатор исполняемого запуска
+     */
     private void execute(Long id) {
         // Каждый вызов advance открывает СВОЮ транзакцию дня; ошибки не оставляют
         // половину обработанных продаж и учитываются через fail/повтор в очереди.
@@ -257,6 +367,13 @@ public class ExperimentManager {
         }
     }
 
+    /**
+     * Атомарно учитывает ошибку запуска: первая ошибка возвращает игру в очередь,
+     * повторная переводит её в ERROR и инвалидирует оценочную пару.
+     *
+     * @param id идентификатор ошибочного запуска
+     * @param e исключение, описывающее причину сбоя
+     */
     public void fail(Long id, Exception e) {
         // Первая ошибка даёт повтор существующей игры с сохранённого дня;
         // повторная завершает её ERROR и помечает ожидающего партнёра непригодным.
@@ -271,6 +388,12 @@ public class ExperimentManager {
         });
     }
 
+    /**
+     * Инвалидирует оценочную пару ошибочного запуска; для запуска без пары ничего не делает.
+     * Метод вызывается внутри транзакции обработки ошибки.
+     *
+     * @param run ошибочный экспериментальный запуск
+     */
     private void invalidatePair(ExperimentRun run) {
         if (run.getPair() == null) return;
         var pair = pairs.lockById(run.getPair().getId()).orElseThrow();

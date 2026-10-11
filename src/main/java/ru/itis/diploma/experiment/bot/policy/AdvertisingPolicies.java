@@ -1,6 +1,14 @@
 package ru.itis.diploma.experiment.bot.policy;
 
 final class AdvertisingPolicies extends ThematicPolicy {
+    /**
+     * Выбирает рекламный импульс по номеру завершённого цикла либо прекращает расходы
+     * после слабого полного рекламного цикла.
+     *
+     * @param policy имя рекламной политики
+     * @param plan изменяемый черновик плана
+     * @throws IllegalArgumentException если имя не поддерживается этим семейством
+     */
     @Override
     void apply(String policy, Plan plan) {
         switch (policy) {

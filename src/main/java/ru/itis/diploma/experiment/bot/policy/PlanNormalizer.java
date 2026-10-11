@@ -7,10 +7,29 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 public final class PlanNormalizer {
+    /**
+     * Запрещает создание служебного класса нормализации.
+     */
     private PlanNormalizer() {}
 
     public enum Profile { BASIC, EXPANDED, RECOMMENDATION }
 
+    /**
+     * Приводит предложенные параметры к ограничениям выбранного профиля, используя
+     * видимую производственную мощность или безопасное стартовое значение. Профиль
+     * {@code EXPANDED} ограничивает все управляемые параметры и минимальную маржу;
+     * остальные профили сохраняют семантику источника рекомендации.
+     *
+     * @param snapshot снимок с базовой стоимостью и мощностью
+     * @param profile набор правил нормализации
+     * @param count предлагаемый размер партии
+     * @param price предлагаемая цена
+     * @param quality предлагаемый индекс качества
+     * @param assortment предлагаемый ассортимент
+     * @param ads предлагаемая интенсивность рекламы
+     * @param days предлагаемая длительность рекламы
+     * @return новый объект допустимых производственных параметров
+     */
     public static CommonProductionParameters normalize(StrategySnapshot snapshot, Profile profile, int count,
                                                         BigDecimal price, BigDecimal quality, int assortment,
                                                         int ads, int days) {
@@ -18,6 +37,21 @@ public final class PlanNormalizer {
             snapshot.capacity() == null ? 10 : snapshot.capacity());
     }
 
+    /**
+     * Нормализует план с явно заданной эффективной мощностью. Это позволяет тематическим
+     * политикам применять ту же вычисленную мощность и не расходиться на стартовом ходу.
+     *
+     * @param snapshot снимок с базовыми параметрами игры
+     * @param profile набор правил нормализации
+     * @param count предлагаемый размер партии
+     * @param price предлагаемая цена
+     * @param quality предлагаемый индекс качества
+     * @param assortment предлагаемый ассортимент
+     * @param ads предлагаемая интенсивность рекламы
+     * @param days предлагаемая длительность рекламы
+     * @param effectiveCapacity мощность, относительно которой ограничивается партия и реклама
+     * @return новый объект допустимых производственных параметров
+     */
     static CommonProductionParameters normalize(StrategySnapshot snapshot, Profile profile, int count,
                                                  BigDecimal price, BigDecimal quality, int assortment,
                                                  int ads, int days, int effectiveCapacity) {
@@ -44,6 +78,14 @@ public final class PlanNormalizer {
         return plan;
     }
 
+    /**
+     * Ограничивает целое значение замкнутым диапазоном.
+     *
+     * @param value исходное значение
+     * @param low нижняя граница
+     * @param high верхняя граница
+     * @return значение внутри диапазона
+     */
     private static int bounded(int value, int low, int high) {
         return Math.max(low, Math.min(high, value));
     }

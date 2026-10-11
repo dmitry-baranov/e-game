@@ -7,10 +7,26 @@ import java.util.List;
 final class RecommendationPolicyAdapter {
     private final StrategyCoordinator coordinator;
 
+    /**
+     * Создаёт адаптер, переводящий карточки рекомендательной системы в план бота.
+     *
+     * @param coordinator источник рекомендаций правил и модели
+     */
     RecommendationPolicyAdapter(StrategyCoordinator coordinator) {
         this.coordinator = coordinator;
     }
 
+    /**
+     * Выбирает карточку правил либо модели и нормализует её как рекомендацию. Модель
+     * считается использованной только при полном модельном наборе сопоставимых карточек;
+     * иначе решение явно помечается как fallback на правила.
+     *
+     * @param context снимок и ожидаемая версия модели
+     * @param policy имя рекомендательной политики
+     * @return решение с карточками-кандидатами либо {@code null}, если рекомендаций нет
+     * @throws IllegalArgumentException если имя не относится к рекомендательным политикам
+     * @throws IllegalStateException если версия применяемой модели отличается от ожидаемой
+     */
     PolicyDecision decide(PolicyContext context, String policy) {
         boolean modelPolicy = switch (policy) {
             case "RULES", "EVAL_RULES" -> false;

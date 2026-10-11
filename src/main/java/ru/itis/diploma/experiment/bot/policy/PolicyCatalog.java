@@ -46,10 +46,22 @@ enum PolicyCatalog {
 
     private final PolicyMetadata metadata;
 
+    /**
+     * Создаёт элемент каталога с неизменяемыми признаками доступности и семейства.
+     *
+     * @param description пользовательское описание поведения политики
+     * @param family семейство обработчика политики
+     * @param selectable доступна ли политика для самостоятельного выбора
+     */
     PolicyCatalog(String description, PolicyMetadata.Family family, boolean selectable) {
         metadata = new PolicyMetadata(name(), description, family, selectable);
     }
 
+    /**
+     * Возвращает метаданные, используемые при регистрации и построении публичного списка.
+     *
+     * @return метаданные политики
+     */
     PolicyMetadata metadata() {
         return metadata;
     }

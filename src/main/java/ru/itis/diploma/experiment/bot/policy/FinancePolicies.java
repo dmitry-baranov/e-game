@@ -1,6 +1,14 @@
 package ru.itis.diploma.experiment.bot.policy;
 
 final class FinancePolicies extends ThematicPolicy {
+    /**
+     * Ограничивает партию доступными деньгами и известными платежами. Проверка фактического
+     * допуска кредита выполняется позднее {@link CreditGuard}.
+     *
+     * @param policy имя финансовой политики
+     * @param plan изменяемый черновик плана
+     * @throws IllegalArgumentException если имя не поддерживается этим семейством
+     */
     @Override
     void apply(String policy, Plan plan) {
         switch (policy) {

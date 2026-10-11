@@ -12,6 +12,13 @@ public final class PolicyRegistry {
         .filter(policy -> policy.metadata().selectable()).toArray(PolicyCatalog[]::new);
     private final Map<String, BotPolicy> policies;
 
+    /**
+     * Собирает неизменяемый реестр из каталога, направляя политики к обработчику их
+     * семейства. Для рекомендаций отсутствие применимого ответа означает контролируемый
+     * переход к базовой политике с тем же именем.
+     *
+     * @param coordinator координатор рекомендательной системы
+     */
     public PolicyRegistry(StrategyCoordinator coordinator) {
         var basic = new BasicPolicies();
         var recommendations = new RecommendationPolicyAdapter(coordinator);
@@ -38,16 +45,35 @@ public final class PolicyRegistry {
         policies = Map.copyOf(registered);
     }
 
+    /**
+     * Выполняет зарегистрированную политику в переданном контексте.
+     *
+     * @param name имя политики из каталога
+     * @param context доступный политике контекст
+     * @return решение выбранной политики
+     * @throws IllegalArgumentException если имя отсутствует в каталоге
+     */
     public PolicyDecision decide(String name, PolicyContext context) {
         BotPolicy policy = policies.get(name);
         if (policy == null) throw new IllegalArgumentException("Неизвестная политика бота: " + name);
         return policy.decide(context);
     }
 
+    /**
+     * Возвращает стабильный список политик, разрешённых для выбора пользователем.
+     * Служебные политики парной оценки в него не входят.
+     *
+     * @return новый массив имён выбираемых политик
+     */
     public static String[] selectableNames() {
         return java.util.Arrays.stream(SELECTABLE).map(Enum::name).toArray(String[]::new);
     }
 
+    /**
+     * Формирует описания выбираемых политик в порядке каталога.
+     *
+     * @return неизменяемое отображение имени политики в описание
+     */
     public static Map<String, String> selectableDescriptions() {
         Map<String, String> result = new LinkedHashMap<>();
         for (PolicyCatalog policy : SELECTABLE)

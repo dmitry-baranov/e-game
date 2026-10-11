@@ -17,7 +17,14 @@ public class ExperimentReports {
     private final JdbcTemplate jdbc;
     private final BotAnalyticsReadRepository analytics;
 
-    /** Построение полного отчёта выполняется по запросу, а не при каждом обновлении статуса. */
+    /**
+     * Строит полный отчёт серии по завершённым играм и оценочным парам,
+     * для которых созданы обе попытки.
+     * Построение выполняется по запросу, а не при каждом обновлении статуса.
+     *
+     * @param seriesId идентификатор серии экспериментов
+     * @return модель отчёта с покрытием, статистикой политик и результатами парного сравнения
+     */
     public Map<String, Object> report(long seriesId) {
         var coverage = analytics.coverage(seriesId).templateModel();
         var policies = jdbc.queryForList("""

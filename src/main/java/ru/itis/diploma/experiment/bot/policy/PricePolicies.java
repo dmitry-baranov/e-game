@@ -4,6 +4,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 final class PricePolicies extends ThematicPolicy {
+    /**
+     * Корректирует цену относительно наблюдаемого рынка или результатов полных циклов;
+     * окончательные границы цены применяются общей нормализацией после этого шага.
+     *
+     * @param policy имя ценовой политики
+     * @param plan изменяемый черновик плана
+     * @throws IllegalArgumentException если имя не поддерживается этим семейством
+     */
     @Override
     void apply(String policy, Plan plan) {
         switch (policy) {

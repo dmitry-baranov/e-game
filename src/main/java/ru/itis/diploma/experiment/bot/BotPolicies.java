@@ -19,6 +19,11 @@ public class BotPolicies {
 
     private final PolicyRegistry registry;
 
+    /**
+     * Создаёт фасад с реестром встроенных политик и адаптером рекомендательной системы.
+     *
+     * @param coordinator координатор получения рекомендаций правил и модели
+     */
     public BotPolicies(StrategyCoordinator coordinator) {
         registry = new PolicyRegistry(coordinator);
     }
@@ -26,16 +31,50 @@ public class BotPolicies {
     /** usedModel denotes the proposal source; application is counted only after accepting the plan. */
     public record Decision(CommonProductionParameters action, boolean usedModel, boolean fallback,
                            List<StrategyAdvice.Card> candidates, String fallbackReason) {
+        /**
+         * Создаёт решение без списка кандидатов и текстовой причины fallback,
+         * сохраняя переданные признаки источника решения.
+         *
+         * @param action нормализованный производственный план
+         * @param usedModel признак фактического использования модели
+         * @param fallback признак замены модельного решения правилами
+         */
         public Decision(CommonProductionParameters action, boolean usedModel, boolean fallback) {
             this(action, usedModel, fallback, List.of(), null);
         }
     }
 
+    /**
+     * Вычисляет решение без истории завершённых циклов. Этот вариант сохраняет формат
+     * входа старых версий политик.
+     *
+     * @param snapshot доступный политике снимок игры
+     * @param policy имя политики
+     * @param seed seed политики
+     * @param index индекс бота
+     * @param expectedModelVersion ожидаемая версия модели
+     * @return нормализованное решение и признаки источника рекомендации
+     * @throws IllegalArgumentException если политика не зарегистрирована
+     */
     public Decision decide(StrategySnapshot snapshot, String policy, long seed, int index,
                            String expectedModelVersion) {
         return decide(snapshot, policy, seed, index, expectedModelVersion, List.of());
     }
 
+    /**
+     * Вычисляет решение с наблюдаемой историей завершённых собственных циклов.
+     * Переданный seed вместе с индексом и днём обеспечивает повторяемость случайных политик.
+     *
+     * @param snapshot доступный политике снимок игры
+     * @param policy имя политики
+     * @param seed seed политики
+     * @param index индекс бота
+     * @param expectedModelVersion ожидаемая версия модели
+     * @param history завершённые собственные циклы в хронологическом порядке
+     * @return нормализованное решение и признаки источника рекомендации
+     * @throws IllegalArgumentException если политика не зарегистрирована
+     * @throws IllegalStateException если версия фактически применённой модели изменилась
+     */
     public Decision decide(StrategySnapshot snapshot, String policy, long seed, int index,
                            String expectedModelVersion, List<ObservedCycle> history) {
         var decision = registry.decide(policy,

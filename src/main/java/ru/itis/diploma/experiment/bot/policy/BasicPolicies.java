@@ -7,6 +7,15 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 
 final class BasicPolicies {
+    /**
+     * Строит базовый план, включая воспроизводимый перебор параметров для {@code EXPLORE},
+     * и приводит его к минимальным ограничениям профиля {@code BASIC}.
+     *
+     * @param context доступный политике контекст решения
+     * @param policy имя базовой политики
+     * @return нормализованное решение
+     * @throws IllegalArgumentException если имя не относится к базовым политикам
+     */
     PolicyDecision decide(PolicyContext context, String policy) {
         StrategySnapshot s = context.snapshot();
         var rng = context.random();
@@ -44,6 +53,12 @@ final class BasicPolicies {
             count, price, quality, assortment, ads, days));
     }
 
+    /**
+     * Создаёт единообразную ошибку для неизвестного имени политики.
+     *
+     * @param policy неизвестное имя
+     * @return исключение для передачи вызывающему коду
+     */
     private static IllegalArgumentException unknown(String policy) {
         return new IllegalArgumentException("Неизвестная политика бота: " + policy);
     }

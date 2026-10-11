@@ -24,6 +24,15 @@ public class ExperimentDecisionJournal {
     private final BotDecisions botDecisions;
     private final ObjectMapper mapper;
 
+    /**
+     * Определяет, следует ли отложить повторное решение после последнего пропуска:
+     * в первые три дня повтор блокируется безусловно, затем сравниваются склад и баланс.
+     *
+     * @param run текущий экспериментальный запуск
+     * @param player проверяемый производитель
+     * @param view актуальный снимок стратегии
+     * @return {@code true}, если повторное предложение пока следует пропустить
+     */
     public boolean unchangedAfterSkip(ExperimentRun run, Manufacturer player, StrategySnapshot view) {
         var previous = logs.findFirstByRunIdAndManufacturerIdOrderByDecisionDayDescIdDesc(
             run.getId(), player.getId()).orElse(null);
@@ -31,13 +40,30 @@ public class ExperimentDecisionJournal {
             previous.getDecisionDay(), previous.getSnapshotJson(), view);
     }
 
-    /** Счётчики применённой модели увеличиваются только после ACCEPTED. */
+    /**
+     * Учитывает использование модели или резервной политики после принятия решения.
+     * Счётчики применённой модели увеличиваются только после ACCEPTED.
+     *
+     * @param run запуск, статистика которого обновляется
+     * @param decision принятое решение бота
+     */
     public void recordDecision(ExperimentRun run, BotPolicies.Decision decision) {
         if (decision.usedModel()) run.setModelDecisions(run.getModelDecisions() + 1);
         if (decision.fallback()) run.setModelFallbacks(run.getModelFallbacks() + 1);
     }
 
-    /** Снимок, предложение и результат проверки сохраняются в транзакции игрового дня. */
+    /**
+     * Сохраняет снимок, предложение и результат проверки в транзакции игрового дня.
+     *
+     * @param run текущий экспериментальный запуск
+     * @param player производитель, принявший решение
+     * @param snapshot снимок состояния до принятия решения
+     * @param decision предложение политики вместе с диагностикой модели
+     * @param outcome результат проверки предложения
+     * @param modelVersion версия модели, закреплённая за серией
+     * @return сохранённая запись журнала
+     * @throws IllegalStateException если решение не удалось сериализовать
+     */
     public BotDecisionLog logDecision(ExperimentRun run, Manufacturer player, StrategySnapshot snapshot,
                                       BotPolicies.Decision decision, String outcome, String modelVersion) {
         try {
@@ -62,6 +88,13 @@ public class ExperimentDecisionJournal {
         }
     }
 
+    /**
+     * Связывает принятую запись решения с созданным производственным циклом в обе стороны.
+     * Связь фиксируется в текущей транзакции игрового дня.
+     *
+     * @param decision сохранённая запись принятого решения
+     * @param cycle созданный производственный цикл
+     */
     public void acceptCycle(BotDecisionLog decision, ru.itis.diploma.game.model.ProductionParameters cycle) {
         decision.setAcceptedCycle(cycle);
         cycle.setDecisionLogId(decision.getId());

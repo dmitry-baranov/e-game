@@ -59,6 +59,10 @@ public class ExperimentEngine {
      * сначала продолжаем QUEUED попытку с прежней игрой, затем при необходимости
      * создаём новую по сохранённой версии генератора. Завершённая оценочная игра
      * ждёт партнёра в WAITING_PAIR и не считается пригодной отдельно от него.
+     *
+     * @param seriesId идентификатор серии
+     * @param config конфигурация серии, определяющая предел параллелизма и попыток
+     * @return идентификатор назначенного запуска или {@code null}, если доступной работы нет
      */
     public Long claim(Long seriesId, ExperimentConfig config) {
         return transactions.execute(tx -> {
@@ -87,6 +91,15 @@ public class ExperimentEngine {
         });
     }
 
+    /**
+     * Создаёт и сохраняет очередной запуск, его оценочную пару при необходимости и игровую сессию.
+     * Метод вызывается внутри транзакции выдачи запуска при удержании блокировки серии.
+     *
+     * @param group серия, для которой создаётся запуск
+     * @param config сохранённая конфигурация серии
+     * @return созданный экспериментальный запуск
+     * @throws IllegalStateException если условия уже созданной оценочной пары не совпали со сценарием
+     */
     private ExperimentRun createRun(ExperimentSeries group, ExperimentConfig config) {
         int number = group.getNextNumber();
         group.setNextNumber(number + 1);
@@ -126,6 +139,10 @@ public class ExperimentEngine {
      * планов → проверка/журналирование → торговля/платежи → сохранение дня.
      * false означает, что рабочему потоку больше нечего выполнять (пауза, финиш).
      * При исключении транзакция дня откатывается, а Manager решает о повторе.
+     *
+     * @param runId идентификатор экспериментального запуска
+     * @return {@code true}, если один игровой день успешно проведён
+     * @throws IllegalStateException если торговая симуляция не продвинула игру ровно на один день
      */
     public boolean advance(Long runId) {
         return Boolean.TRUE.equals(transactions.execute(tx -> {
@@ -154,6 +171,13 @@ public class ExperimentEngine {
         }));
     }
 
+    /**
+     * Возвращает запуск в очередь при временной остановке серии либо окончательно отменяет его.
+     * При окончательной остановке также инвалидирует пару и завершает игровую сессию.
+     *
+     * @param run обрабатываемый запуск
+     * @param group серия запуска
+     */
     private void stopOrQueue(ExperimentRun run, ExperimentSeries group) {
         if (!"STOPPED".equals(group.getStatus())) {
             run.setStatus("QUEUED");
@@ -167,12 +191,30 @@ public class ExperimentEngine {
     private record ProposedDecision(Manufacturer player, StrategySnapshot view,
                                     BotPolicies.Decision decision, int index) {}
 
+    /**
+     * Получает предложение политики для снимка игрока, не применяя его к игровому состоянию.
+     *
+     * @param run текущий экспериментальный запуск
+     * @param group серия с версиями политики и модели
+     * @param player производитель, для которого выбирается действие
+     * @param view снимок состояния до решений текущего дня
+     * @param index устойчивый индекс производителя в игре
+     * @return предложение вместе с контекстом последующего применения
+     */
     private ProposedDecision propose(ExperimentRun run, ExperimentSeries group,
                                      Manufacturer player, StrategySnapshot view, int index) {
         return new ProposedDecision(player, view, botDecisions.decide(run.getSeed(), group.getPolicyVersion(),
             group.getModelVersion(), player, view, index), index);
     }
 
+    /**
+     * Формирует начальные решения всех ботов по общим снимкам, сохраняет их и открывает игру.
+     * Все изменения выполняются в транзакции первого шага игрового дня.
+     *
+     * @param run запускаемый эксперимент
+     * @param group серия с версиями политики и модели
+     * @param game создаваемая игровая сессия
+     */
     private void startGame(ExperimentRun run, ExperimentSeries group, Game game) {
         var players = ordered(game.getId());
         var views = gameDayReadModel.snapshotsBeforeDecisions(game.getId());
@@ -199,6 +241,13 @@ public class ExperimentEngine {
         game.setStatus(GameStatus.STARTED);
     }
 
+    /**
+     * Завершает игру, рассчитывает итоговые показатели и определяет пригодность запуска или пары.
+     *
+     * @param run завершаемый экспериментальный запуск
+     * @param group серия запуска
+     * @param game завершившаяся игровая сессия
+     */
     private void finishGame(ExperimentRun run, ExperimentSeries group, Game game) {
         gameSimulation.finish(game);
         run.setCompletedDays(game.getCurrentDay());
@@ -207,12 +256,20 @@ public class ExperimentEngine {
         run.setCycles((int) java.util.Arrays.stream(counts).sum());
         run.setBestResult(results.findByGameId(game.getId()).stream().map(GameResult::getResult)
             .max(Comparator.naturalOrder()).orElse(BigDecimal.ZERO));
-        // COMPLETED требует двух производств у каждого и применения модели в модельной паре.
+        // Для сравнения пригодна только пара с повторными решениями всех ботов и применением модели.
         boolean enough = java.util.Arrays.stream(counts).allMatch(count -> count >= 2);
         boolean valid = enough && (!"MODEL".equals(players.get(0).getSelectedStrategy()) || run.getModelDecisions() > 0);
         completePair(run, group, valid);
     }
 
+    /**
+     * Собирает предложенные производственные решения по снимкам до хода и затем последовательно
+     * проверяет и применяет их, чтобы ни один бот не видел решения соперников за тот же день.
+     *
+     * @param run текущий экспериментальный запуск
+     * @param group серия с версиями политики и модели
+     * @param game активная игровая сессия
+     */
     private void decideAndApplyProduction(ExperimentRun run, ExperimentSeries group, Game game) {
         var players = ordered(game.getId());
         var views = gameDayReadModel.snapshotsBeforeDecisions(game.getId());
@@ -237,6 +294,15 @@ public class ExperimentEngine {
         });
     }
 
+    /**
+     * Проверяет предложенный производственный план, журналирует результат и создаёт новый цикл,
+     * если ограничения склада и кредита позволяют принять решение.
+     *
+     * @param run текущий экспериментальный запуск
+     * @param group серия с версией правил проверки
+     * @param game активная игровая сессия
+     * @param choice ранее рассчитанное предложение бота
+     */
     private void applyProduction(ExperimentRun run, ExperimentSeries group, Game game, ProposedDecision choice) {
         var player = choice.player();
         var plan = choice.decision().action();
@@ -266,10 +332,22 @@ public class ExperimentEngine {
         journal.recordDecision(run, choice.decision());
     }
 
+    /**
+     * Возвращает производителей игры в устойчивом порядке для воспроизводимой индексации ботов.
+     *
+     * @param gameId идентификатор игры
+     * @return список производителей, отсортированный по идентификатору
+     */
     private List<Manufacturer> ordered(Long gameId) {
         return manufacturers.findByGame_Id(gameId).stream().sorted(Comparator.comparing(Manufacturer::getId)).toList();
     }
 
+    /**
+     * Копирует управляемые ботом параметры производственного плана в DTO игрового сервиса.
+     *
+     * @param source рассчитанный ботом план
+     * @param target изменяемый набор параметров игрового сервиса
+     */
     private static void copy(CommonProductionParameters source, CommonProductionParameters target) {
         target.setProductCount(source.getProductCount()); target.setPrice(source.getPrice());
         target.setQualityIndex(source.getQualityIndex()); target.setAssortment(source.getAssortment());
@@ -278,19 +356,29 @@ public class ExperimentEngine {
     }
 
     /**
-     * INCOMPLETE — критерий пригодности, не ошибка исполнения. Для EVALUATE обе
-     * половины становятся COMPLETED только после удачного завершения партнёра;
+     * Завершённый COLLECT-запуск всегда пригоден: неполные циклы отдельно отсеиваются при обучении.
+     * Для EVALUATE обе половины становятся COMPLETED только после удачного завершения партнёра;
      * если одна непригодна, в статистику эффекта не должна попасть вся пара.
+     *
+     * @param run завершённый запуск
+     * @param group серия запуска
+     * @param valid признак соответствия запуска критериям пригодности
      */
     private void completePair(ExperimentRun run, ExperimentSeries group, boolean valid) {
         if (!"EVALUATE".equals(group.getMode())) {
-            run.setStatus(valid ? "COMPLETED" : "INCOMPLETE");
+            run.setStatus("COMPLETED");
             return;
         }
         var pair = pairs.lockById(run.getPair().getId()).orElseThrow();
         pair.finish(run, runs.findByPairId(pair.getId()), valid);
     }
 
+    /**
+     * Помечает оценочную пару запуска непригодной; для одиночного запуска ничего не делает.
+     * Вызывается внутри транзакции изменения состояния запуска.
+     *
+     * @param run отменяемый или ошибочный запуск
+     */
     private void invalidatePair(ExperimentRun run) {
         if (run.getPair() == null) return;
         var pair = pairs.lockById(run.getPair().getId()).orElseThrow();

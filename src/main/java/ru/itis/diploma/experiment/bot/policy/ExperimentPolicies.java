@@ -6,6 +6,15 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 final class ExperimentPolicies extends ThematicPolicy {
+    /**
+     * Применяет экспериментальную эвристику к общему черновику плана. Сравнения вариантов
+     * используют только видимые продажи и завершённые собственные циклы, чтобы результат
+     * не зависел от будущих или частично наблюдённых данных.
+     *
+     * @param policy имя экспериментальной политики
+     * @param plan изменяемый черновик плана
+     * @throws IllegalArgumentException если имя не поддерживается этим семейством
+     */
     @Override
     void apply(String policy, Plan plan) {
         switch (policy) {
@@ -45,6 +54,12 @@ final class ExperimentPolicies extends ThematicPolicy {
         }
     }
 
+    /**
+     * Выбирает направление цены по дневной выручке двух сопоставимых завершённых циклов,
+     * ограничивая изменение общим ценовым шагом.
+     *
+     * @param plan изменяемый черновик плана с историей циклов
+     */
     private static void applyRevenueWindow(Plan plan) {
         if (plan.history.size() < 2) return;
         ObservedCycle previous = plan.history.get(plan.history.size() - 2);
@@ -56,6 +71,13 @@ final class ExperimentPolicies extends ThematicPolicy {
         }
     }
 
+    /**
+     * Перебирает фиксированную сетку цены и партии и выбирает вариант с максимальной
+     * осторожной оценкой денег после производства, продаж и известных платежей.
+     * Фиксированный порядок перебора обеспечивает детерминированный выбор при равенстве.
+     *
+     * @param plan изменяемый черновик плана
+     */
     private static void applyConservativeCashScore(Plan plan) {
         if (plan.snapshot.sales().size() < 3) return;
         BigDecimal best = null;
@@ -81,6 +103,12 @@ final class ExperimentPolicies extends ThematicPolicy {
         plan.price = bestPrice;
     }
 
+    /**
+     * Чередует длительность рекламы, а после двух рекламных циклов сохраняет вариант
+     * с большей средней скоростью продаж.
+     *
+     * @param plan изменяемый черновик плана с историей циклов
+     */
     private static void applyAdsDurationTest(Plan plan) {
         plan.ads = 2;
         plan.adDays = plan.cycleNumber % 2 == 0 ? 1 : 2;
@@ -93,6 +121,12 @@ final class ExperimentPolicies extends ThematicPolicy {
         }
     }
 
+    /**
+     * Повышает качество совместно с ценой при устойчивом спросе либо возвращается
+     * к параметрам последнего цикла при накоплении запаса.
+     *
+     * @param plan изменяемый черновик плана
+     */
     private static void applyQualityPriceBundle(Plan plan) {
         if (plan.snapshot.sales().size() >= 3 && plan.zeros <= 1 &&
             plan.balance.compareTo(plan.cost.multiply(BigDecimal.valueOf(plan.capacity * 2L))) > 0 &&

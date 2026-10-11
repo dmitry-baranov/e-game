@@ -11,6 +11,20 @@ import java.math.BigDecimal;
 /** Financial admission rules applied after a policy proposes a normalized plan. */
 @Component
 public class CreditGuard {
+    /**
+     * Проверяет финансовый допуск уже нормализованного плана. Общий предел защищает игру
+     * от чрезмерного дефицита, а в {@code bots-v6} отдельные политики дополнительно
+     * ограничивают кредит, резерв денег и покрытие ближайших платежей.
+     *
+     * @param policyVersion версия набора политик
+     * @param player предприятие, исполняющее план
+     * @param game текущая игра с базовыми финансовыми параметрами
+     * @param plan нормализованный производственный план
+     * @param view снимок с известными боту будущими платежами
+     * @param cost полная стоимость исполнения плана
+     * @param shortfall сумма, которой не хватает на исполнение
+     * @return {@code true}, если план нельзя допускать к исполнению
+     */
     public boolean reject(String policyVersion, Manufacturer player, Game game,
                           CommonProductionParameters plan, StrategySnapshot view,
                           BigDecimal cost, BigDecimal shortfall) {

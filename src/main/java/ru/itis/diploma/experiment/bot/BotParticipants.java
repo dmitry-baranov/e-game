@@ -31,7 +31,18 @@ public class BotParticipants {
     private final GameSimulation gameService;
     private final JdbcTemplate jdbc;
 
-    /** Вызывается внутри транзакции выдачи попытки: при ошибке все аккаунты и игра откатываются. */
+    /**
+     * Создаёт игру с переиспользуемыми служебными аккаунтами и закрепляет выбранную
+     * политику за предприятием каждого бота. Вызывается внутри транзакции выдачи
+     * попытки: при ошибке все аккаунты и игра откатываются.
+     *
+     * @param mode режим экспериментальной серии
+     * @param policies политики, участвующие в ротации
+     * @param number порядковый номер игры в серии, начиная с единицы
+     * @param bots количество создаваемых участников-ботов
+     * @param settings настройки новой игры; список аккаунтов будет заполнен методом
+     * @return созданная игра с привязанными предприятиями ботов
+     */
     public Game create(String mode, String[] policies, int number,
                        int bots, CreateGameDto settings) {
         // Claims are serialized per series, but two different series can create games at once.
@@ -75,6 +86,12 @@ public class BotParticipants {
      * Предпросмотр и создание игры используют одну ротацию. В паре EVALUATE первый бот
      * сравнивает правила (нечётная игра) и модель (чётная); остальные боты пары
      * сохраняют те же политики, чтобы не менять состав соперников между играми.
+     *
+     * @param mode режим экспериментальной серии
+     * @param policies политики, участвующие в ротации
+     * @param number порядковый номер игры в серии, начиная с единицы
+     * @param index индекс бота внутри игры
+     * @return имя политики для указанной позиции
      */
     public static String policyFor(String mode, String[] policies, int number, int index) {
         boolean evaluate = "EVALUATE".equals(mode);

@@ -25,10 +25,26 @@ public class ExperimentConfig {
     private String policyMix = String.join(",", BotPolicies.NAMES);
     private String marketMix = String.join(",", ExperimentScenarios.MARKETS);
 
+    /**
+     * Разбирает настроенную последовательность политик и удаляет пробелы по краям имён.
+     *
+     * @return политики в порядке их перечисления в конфигурации
+     */
     public String[] policies() { return java.util.Arrays.stream(policyMix.split(",", -1)).map(String::trim).toArray(String[]::new); }
+
+    /**
+     * Разбирает настроенную последовательность рынков и удаляет пробелы по краям имён.
+     *
+     * @return рынки в порядке их перечисления в конфигурации
+     */
     public String[] markets() { return java.util.Arrays.stream(marketMix.split(",", -1)).map(String::trim).toArray(String[]::new); }
 
-    /** Проверяется и на предпросмотре, и при создании серии, и при возобновлении генерации. */
+    /**
+     * Проверяет ограничения серии и при необходимости устанавливает автоматический лимит попыток.
+     * Метод вызывается на предпросмотре, при создании серии и при возобновлении генерации.
+     *
+     * @throws IllegalArgumentException если пределы, режим, политики или рынки недопустимы
+     */
     public void validate() {
         if (maxAttempts == 0) maxAttempts = target + Math.max(10, target / 5);
         if (target < 1 || target > 10000 || parallel < 1 || parallel > 10 ||

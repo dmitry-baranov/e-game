@@ -36,6 +36,16 @@ public class BotAnalyticsController {
     private final BotAnalyticsReadRepository analytics;
     private final com.fasterxml.jackson.databind.ObjectMapper mapper;
 
+    /**
+     * Показывает страницу серий с фильтрами по статусу и режиму.
+     *
+     * @param status фильтр статуса серии
+     * @param mode фильтр режима серии
+     * @param page номер страницы, начиная с нуля
+     * @param model модель представления
+     * @return имя шаблона списка серий
+     * @throws ResponseStatusException если фильтр или номер страницы недопустим
+     */
     @GetMapping
     public String index(@RequestParam(defaultValue = "") String status,
                         @RequestParam(defaultValue = "") String mode,
@@ -54,6 +64,17 @@ public class BotAnalyticsController {
         return "bot_analytics";
     }
 
+    /**
+     * Показывает агрегаты и страницу попыток выбранной серии.
+     *
+     * @param id идентификатор серии
+     * @param page номер страницы попыток, начиная с нуля
+     * @param status фильтр статуса попытки
+     * @param market фильтр рынка
+     * @param model модель представления
+     * @return имя шаблона аналитики серии
+     * @throws ResponseStatusException если серия не найдена или параметры фильтрации недопустимы
+     */
     @GetMapping("/series/{id}")
     public String series(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
                          @RequestParam(defaultValue = "") String status,
@@ -82,8 +103,20 @@ public class BotAnalyticsController {
     }
 
     /**
-     * from и параметры фильтра нужны только для возврата в исходный список;
-     * они проверяются сервером, а bot должен принадлежать выбранной игре.
+     * Показывает подробную аналитику попытки и выбранного в её игре бота.
+     * Параметр {@code from} и фильтры нужны только для возврата в исходный список;
+     * они проверяются сервером, а бот должен принадлежать выбранной игре.
+     *
+     * @param id идентификатор попытки
+     * @param bot идентификатор анализируемого производителя или {@code null} для выбора первого
+     * @param compareBot идентификатор производителя для сравнения продаж
+     * @param from тип исходной страницы
+     * @param page номер страницы исходного списка
+     * @param status фильтр статуса исходного списка
+     * @param market фильтр рынка исходного списка
+     * @param model модель представления
+     * @return имя шаблона аналитики попытки
+     * @throws ResponseStatusException если попытка, игра или бот не найдены либо параметры недопустимы
      */
     @GetMapping("/runs/{id}")
     public String run(@PathVariable Long id, @RequestParam(required = false) Long bot,
@@ -174,6 +207,14 @@ public class BotAnalyticsController {
         return "bot_analytics_run";
     }
 
+    /**
+     * Показывает результаты парной оценки правил и модели для серии.
+     *
+     * @param id идентификатор оценочной серии
+     * @param model модель представления
+     * @return имя шаблона парной оценки
+     * @throws ResponseStatusException если серия не найдена или не работает в режиме оценки
+     */
     @GetMapping("/evaluations/{id}")
     public String evaluation(@PathVariable Long id, Model model) {
         var group = series.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -186,23 +227,55 @@ public class BotAnalyticsController {
         return "bot_analytics_evaluation";
     }
 
+    /**
+     * Проверяет доступность хранилища отчётов обучения.
+     *
+     * @return {@code true}, если отчёты обучения можно читать
+     */
     private boolean hasTrainingReports() {
         return analytics.hasTrainingReports();
     }
 
+    /**
+     * Проверяет, допустимо ли имя рынка в фильтре аналитики.
+     *
+     * @param name имя рынка или пустая строка без фильтрации
+     * @return {@code true}, если рынок известен либо фильтр не задан
+     */
     private static boolean marketAllowed(String name) {
         return name.isEmpty() || ExperimentScenarios.MARKET_NAMES.contains(name);
     }
 
+    /**
+     * Возвращает текущее состояние обучения в формате JSON.
+     *
+     * @return отчёт подсистемы обучения
+     */
     @GetMapping("/training-report") @ResponseBody
     public com.fasterxml.jackson.databind.JsonNode trainingReport() { return manager.trainingReport(); }
 
+    /**
+     * Показывает историю запусков обучения моделей.
+     *
+     * @param model модель представления
+     * @return имя шаблона истории обучения
+     */
     @GetMapping("/training")
     public String training(Model model) {
         model.addAttribute("runs", mapper.convertValue(manager.trainingRuns(), List.class));
         return "bot_analytics_training";
     }
 
+    /**
+     * Показывает отчёт конкретного запуска обучения и проверяет контекст перехода.
+     *
+     * @param id идентификатор запуска обучения
+     * @param from тип исходной страницы
+     * @param series идентификатор связанной серии при возврате к серии или оценке
+     * @param model модель представления
+     * @return имя шаблона отчёта запуска обучения
+     * @throws ResponseStatusException если контекст перехода не поддерживается или не соответствует отчёту
+     */
     @GetMapping("/training/{id}")
     public String training(@PathVariable String id, @RequestParam(defaultValue = "training") String from,
                            @RequestParam(required = false) Long series, Model model) {
@@ -230,6 +303,12 @@ public class BotAnalyticsController {
         return "bot_analytics_training_run";
     }
 
+    /**
+     * Возвращает исходный JSON-отчёт запуска обучения.
+     *
+     * @param id идентификатор запуска обучения
+     * @return отчёт выбранного запуска
+     */
     @GetMapping("/training/{id}/json") @ResponseBody
     public com.fasterxml.jackson.databind.JsonNode trainingJson(@PathVariable String id) {
         return manager.trainingRun(id);

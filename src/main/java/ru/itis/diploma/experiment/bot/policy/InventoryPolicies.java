@@ -1,6 +1,14 @@
 package ru.itis.diploma.experiment.bot.policy;
 
 final class InventoryPolicies extends ThematicPolicy {
+    /**
+     * Корректирует размер партии по запасу, продажам и производственной мощности,
+     * не используя незавершённые циклы как подтверждённый спрос.
+     *
+     * @param policy имя политики управления запасами
+     * @param plan изменяемый черновик плана
+     * @throws IllegalArgumentException если имя не поддерживается этим семейством
+     */
     @Override
     void apply(String policy, Plan plan) {
         switch (policy) {

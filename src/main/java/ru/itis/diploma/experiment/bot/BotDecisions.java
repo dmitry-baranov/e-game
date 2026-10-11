@@ -30,6 +30,19 @@ public class BotDecisions {
     private final CycleObservationRepository cycleObservations;
     private final ObjectMapper mapper;
 
+    /**
+     * Вычисляет решение по снимку, полученному до хода, и не раскрывает политике
+     * состояние других участников сверх данных снимка. Для {@code bots-v6} в контекст
+     * включаются только завершённые собственные циклы, а seed отделяется от генератора мира.
+     *
+     * @param worldSeed seed игрового мира
+     * @param policyVersion версия набора политик, определяющая формат контекста и seed
+     * @param modelVersion ожидаемая версия модели для контролируемой оценки
+     * @param player предприятие, принимающее решение
+     * @param view доступный боту снимок состояния
+     * @param index индекс бота, участвующий в получении независимого seed
+     * @return решение политики вместе с метаданными применения модели
+     */
     public BotPolicies.Decision decide(long worldSeed, String policyVersion, String modelVersion,
                                        Manufacturer player, StrategySnapshot view, int index) {
         long seed = policySeed(worldSeed, policyVersion, index);
@@ -43,6 +56,12 @@ public class BotDecisions {
      * После STOCK_SKIP/CREDIT_SKIP не пересчитываем заведомо тот же недопустимый план
      * минимум три дня; позже ждём уменьшения склада или улучшения баланса. В дни
      * без новой попытки отсутствует запись решения — это не потерянная строка журнала.
+     *
+     * @param outcome результат предыдущей попытки применения плана
+     * @param previousDay день предыдущей попытки
+     * @param previousSnapshot сериализованный снимок перед предыдущей попыткой
+     * @param view текущий снимок состояния
+     * @return {@code true}, если повторное вычисление следует отложить
      */
     public boolean unchangedAfterSkip(String outcome, int previousDay, String previousSnapshot,
                                       StrategySnapshot view) {
@@ -58,7 +77,14 @@ public class BotDecisions {
         }
     }
 
-    /** Только прошлые полные циклы данного предприятия: дни сделки считаются от старта+1. */
+    /**
+     * Загружает только прошлые полные циклы данного предприятия: дни сделки считаются
+     * от старта+1, поэтому незавершённый текущий цикл не влияет на политику.
+     *
+     * @param manufacturerId идентификатор предприятия
+     * @param day текущий игровой день
+     * @return циклы в хронологическом порядке
+     */
     private List<ObservedCycle> observedCycles(Long manufacturerId, int day) {
         return cycleObservations
             .findByManufacturerIdAndCompleteIsTrueAndEndDateLessThanEqualOrderByStartDateAsc(manufacturerId, day)
@@ -74,6 +100,12 @@ public class BotDecisions {
     /**
      * Отдельный воспроизводимый seed политики не совпадает с seed генератора мира.
      * Для сохранённых серий старых версий оставлен исторический способ выбора seed.
+     *
+     * @param worldSeed seed игрового мира
+     * @param policyVersion версия набора политик
+     * @param index индекс бота в игре
+     * @return детерминированный seed политики
+     * @throws IllegalStateException если обязательный алгоритм SHA-256 недоступен
      */
     private long policySeed(long worldSeed, String policyVersion, int index) {
         if (policyVersion == null ||

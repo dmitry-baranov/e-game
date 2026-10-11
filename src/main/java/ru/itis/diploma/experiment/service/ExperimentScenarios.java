@@ -27,11 +27,27 @@ public class ExperimentScenarios {
     public static final List<String> MARKET_NAMES = List.of(NAMES);
     public record Scenario(long seed, String market, int bots, int horizon, CreateGameDto game) {}
 
-    /** Новые серии используют VERSION; старые передают сохранённую версию в перегрузку ниже. */
+    /**
+     * Создаёт сценарий текущей версии генератора для новой попытки серии.
+     *
+     * @param c конфигурация экспериментальной серии
+     * @param number порядковый номер попытки
+     * @return детерминированно сформированный сценарий игры
+     */
     public Scenario generate(ExperimentConfig c, int number) {
         return generate(c, number, VERSION);
     }
 
+    /**
+     * Детерминированно создаёт сценарий указанной версии; сохранённая версия позволяет
+     * продолжать старые серии без изменения последовательности случайных значений.
+     *
+     * @param c конфигурация экспериментальной серии
+     * @param number порядковый номер попытки
+     * @param version версия алгоритма генерации рынка
+     * @return сформированный сценарий игры
+     * @throws IllegalArgumentException если конфигурация некорректна или рынок не поддерживается версией
+     */
     public Scenario generate(ExperimentConfig c, int number, String version) {
         c.validate();
         // Два последовательных номера EVALUATE обозначают один сценарий: общие
@@ -75,5 +91,11 @@ public class ExperimentScenarios {
         return new Scenario(seed, NAMES[type], bots, horizon, g);
     }
 
+    /**
+     * Преобразует целочисленный параметр сценария в десятичное значение без потери точности.
+     *
+     * @param n исходное целое число
+     * @return десятичное представление числа
+     */
     private static BigDecimal bd(int n) { return BigDecimal.valueOf(n); }
 }

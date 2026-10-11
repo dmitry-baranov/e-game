@@ -35,6 +35,12 @@ public class ExperimentController {
     private final com.fasterxml.jackson.databind.ObjectMapper mapper;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+    /**
+     * Показывает форму создания серии с доступными политиками и рынками.
+     *
+     * @param model модель представления
+     * @return имя шаблона управления экспериментами
+     */
     @GetMapping
     public String page(Model model) {
         model.addAttribute("config", new ExperimentConfig());
@@ -45,12 +51,24 @@ public class ExperimentController {
         return "bot_experiments";
     }
 
+    /**
+     * Возвращает краткий список последних серий для административного интерфейса.
+     *
+     * @return не более двадцати последних серий
+     */
     @GetMapping("/series") @ResponseBody
     public List<SeriesItem> series() {
         return jdbc.query("SELECT id, status, mode FROM experiment_series ORDER BY id DESC LIMIT 20",
             (rs, row) -> new SeriesItem(rs.getLong("id"), rs.getString("status"), rs.getString("mode")));
     }
 
+    /**
+     * Формирует предпросмотр первых сценариев по введённой конфигурации.
+     *
+     * @param config проверяемая конфигурация серии
+     * @return до пяти сгенерированных сценариев
+     * @throws IllegalArgumentException если конфигурация недопустима
+     */
     @GetMapping("/preview") @ResponseBody
     public List<Preview> preview(@ModelAttribute ExperimentConfig config) {
         config.validate();
@@ -66,6 +84,13 @@ public class ExperimentController {
         }).toList();
     }
 
+    /**
+     * Создаёт серию либо повторно показывает форму с ошибкой валидации.
+     *
+     * @param config конфигурация новой серии
+     * @param model модель представления для отображения ошибки
+     * @return перенаправление на созданную серию или имя шаблона формы
+     */
     @PostMapping
     public String create(@ModelAttribute ExperimentConfig config, Model model) {
         try { return "redirect:/admin/bot-experiments/" + manager.create(config).getId(); }
@@ -79,6 +104,15 @@ public class ExperimentController {
         }
     }
 
+    /**
+     * Показывает страницу текущего состояния серии.
+     *
+     * @param id идентификатор серии
+     * @param error необязательное сообщение об ошибке операции
+     * @param model модель представления
+     * @return имя шаблона состояния серии
+     * @throws java.util.NoSuchElementException если серия не найдена
+     */
     @GetMapping("/{id}")
     public String detail(@PathVariable Long id, @RequestParam(required = false) String error, Model model) {
         model.addAttribute("seriesId", manager.get(id).getId());
@@ -86,6 +120,13 @@ public class ExperimentController {
         return "bot_experiment_status";
     }
 
+    /**
+     * Возвращает сводные счётчики и последние попытки серии для периодического опроса.
+     *
+     * @param id идентификатор серии
+     * @return текущее состояние серии и до тридцати последних попыток
+     * @throws java.util.NoSuchElementException если серия не найдена
+     */
     @GetMapping("/{id}/status") @ResponseBody
     public Status status(@PathVariable Long id) {
         var series = manager.get(id);
@@ -122,14 +163,33 @@ public class ExperimentController {
                     rs.getInt("attempts"), rs.getInt("stock_skips"), rs.getInt("credit_skips")), id));
     }
 
+    /**
+     * Извлекает целевое число пригодных игр из сохранённой конфигурации.
+     *
+     * @param json сериализованная конфигурация серии
+     * @return значение поля {@code target} либо ноль при некорректном JSON
+     */
     private long configTarget(String json) {
         try { return mapper.readTree(json).path("target").asLong(); }
         catch (com.fasterxml.jackson.core.JsonProcessingException e) { return 0; }
     }
 
+    /**
+     * Возвращает текущее состояние обучения в формате JSON.
+     *
+     * @return отчёт подсистемы обучения
+     */
     @GetMapping("/training-report") @ResponseBody
     public com.fasterxml.jackson.databind.JsonNode trainingReport() { return manager.trainingReport(); }
 
+    /**
+     * Запускает обучение по общей накопленной COLLECT-выборке после проверки,
+     * что выбранная серия относится к режиму сбора данных.
+     *
+     * @param id идентификатор серии
+     * @param redirect атрибуты перенаправления для сообщения об ошибке
+     * @return перенаправление на страницу состояния серии
+     */
     @PostMapping("/{id}/train")
     public String train(@PathVariable Long id, org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
         try { manager.train(id); }
@@ -137,6 +197,14 @@ public class ExperimentController {
         return "redirect:/admin/bot-experiments/" + id;
     }
 
+    /**
+     * Выполняет допустимую операцию управления состоянием серии.
+     *
+     * @param id идентификатор серии
+     * @param operation операция {@code pause}, {@code resume} или {@code stop}
+     * @return перенаправление на страницу состояния серии
+     * @throws ResponseStatusException если имя операции не поддерживается
+     */
     @PostMapping("/{id}/{operation}")
     public String change(@PathVariable Long id, @PathVariable String operation) {
         if (!List.of("pause", "resume", "stop").contains(operation))
@@ -145,6 +213,12 @@ public class ExperimentController {
         return "redirect:/admin/bot-experiments/" + id;
     }
 
+    /**
+     * Преобразует ошибку аргументов контроллера в ответ с кодом 400.
+     *
+     * @param error перехваченное исключение
+     * @return текст ошибки для тела ответа
+     */
     @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.BAD_REQUEST) @ResponseBody
     public String invalid(IllegalArgumentException error) { return error.getMessage(); }
 

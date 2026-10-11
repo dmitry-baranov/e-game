@@ -1,6 +1,14 @@
 package ru.itis.diploma.experiment.bot.policy;
 
 final class MarketPolicies extends ThematicPolicy {
+    /**
+     * Реагирует только на видимые характеристики конкурентов, изменяя качество или рекламу
+     * относительно исходных параметров собственного предприятия.
+     *
+     * @param policy имя рыночной политики
+     * @param plan изменяемый черновик плана
+     * @throws IllegalArgumentException если имя не поддерживается этим семейством
+     */
     @Override
     void apply(String policy, Plan plan) {
         switch (policy) {

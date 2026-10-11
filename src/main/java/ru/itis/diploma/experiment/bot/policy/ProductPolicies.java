@@ -3,6 +3,14 @@ package ru.itis.diploma.experiment.bot.policy;
 import java.math.BigDecimal;
 
 final class ProductPolicies extends ThematicPolicy {
+    /**
+     * Изменяет качество или ассортимент по подтверждённым продажам, остаткам и доступным
+     * средствам; допустимый диапазон параметров обеспечивает последующая нормализация.
+     *
+     * @param policy имя продуктовой политики
+     * @param plan изменяемый черновик плана
+     * @throws IllegalArgumentException если имя не поддерживается этим семейством
+     */
     @Override
     void apply(String policy, Plan plan) {
         switch (policy) {
