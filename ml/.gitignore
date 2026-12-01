@@ -1,0 +1,6 @@
+data/
+artifacts/
+.ipynb_checkpoints/
+.env
+*.pt
+*.jsonl
