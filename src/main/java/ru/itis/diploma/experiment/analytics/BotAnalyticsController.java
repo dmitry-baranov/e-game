@@ -193,6 +193,18 @@ public class BotAnalyticsController {
         return "bot_analytics_run";
     }
 
+    @GetMapping("/runs/{id}/decisions/{decisionId}") @ResponseBody
+    public Map<String, Object> decisionDetails(@PathVariable Long id, @PathVariable Long decisionId) {
+        return analytics.decisionDetails(id, decisionId).stream().findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @GetMapping("/series/{id}/training-coverage") @ResponseBody
+    public List<Map<String, Object>> trainingCoverage(@PathVariable Long id) {
+        if (!series.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return analytics.trainingCoverage(id);
+    }
+
     private static boolean containsPlayer(List<Map<String, Object>> players, long manufacturerId) {
         for (Map<String, Object> player : players) {
             long playerId = ((Number) player.get("id")).longValue();

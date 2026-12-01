@@ -25,6 +25,10 @@ public class BotAnalyticsReadRepository {
      */
     public List<Map<String, Object>> series(String status, String mode, int offset) {
         return jdbc.queryForList("""
+            WITH page AS (
+                SELECT * FROM experiment_series WHERE (?='' OR status=?) AND (?='' OR mode=?)
+                ORDER BY id DESC LIMIT 50 OFFSET ?
+            )
             SELECT es.id, es.status, es.mode, es.created_at, es.generator_version, es.policy_version,
                    (es.config_json::jsonb->>'target')::int AS target,
                    count(r.id) AS started,
@@ -32,9 +36,9 @@ public class BotAnalyticsReadRepository {
                    count(r.id) FILTER (WHERE r.status='INCOMPLETE') AS incomplete,
                    count(r.id) FILTER (WHERE r.status='ERROR') AS errors,
                    coalesce(sum(r.cycles) FILTER (WHERE r.status='COMPLETED'),0) AS cycles
-            FROM experiment_series es LEFT JOIN experiment_run r ON r.series_id=es.id
-            WHERE (?='' OR es.status=?) AND (?='' OR es.mode=?)
-            GROUP BY es.id ORDER BY es.id DESC LIMIT 50 OFFSET ?
+            FROM page es LEFT JOIN experiment_run r ON r.series_id=es.id
+            GROUP BY es.id, es.status, es.mode, es.created_at, es.generator_version, es.policy_version, es.config_json
+            ORDER BY es.id DESC
             """, status, status, mode, mode, offset);
     }
 
@@ -110,17 +114,34 @@ public class BotAnalyticsReadRepository {
      */
     public List<Map<String, Object>> players(long gameId) {
         return jdbc.queryForList("""
+            WITH participants AS (SELECT * FROM manufacturer WHERE game_id=?),
+            daily AS (
+                SELECT s.manufacturer_id, sum(s.products_sold) AS sold, sum(s.products_produced) AS produced,
+                       count(*) AS days, min(s.balance) AS min_balance
+                FROM statistics_info s JOIN participants m ON m.id=s.manufacturer_id GROUP BY s.manufacturer_id
+            ), cycles AS (
+                SELECT p.manufacturer_id, count(*) AS n
+                FROM production_parameters p JOIN participants m ON m.id=p.manufacturer_id GROUP BY p.manufacturer_id
+            ), decisions AS (
+                SELECT d.manufacturer_id, count(*) FILTER (WHERE d.outcome='ACCEPTED') AS accepted,
+                       count(*) FILTER (WHERE d.outcome='STOCK_SKIP') AS stock_skips,
+                       count(*) FILTER (WHERE d.outcome='CREDIT_SKIP') AS credit_skips
+                FROM bot_decision_log d JOIN participants m ON m.id=d.manufacturer_id GROUP BY d.manufacturer_id
+            )
             SELECT m.id, a.full_name AS name, m.selected_strategy AS policy, m.investment_credit_amount,
-                   m.production_capacity_per_day, m.current_product_count, m.balance,
-                   gr.result AS result_after_debt,
-                   (SELECT count(*) FROM production_parameters p WHERE p.manufacturer_id=m.id) AS cycles,
-                   (SELECT coalesce(sum(o.products_sold),0) FROM cycle_observation o WHERE o.manufacturer_id=m.id) AS sold,
-                   (SELECT coalesce(sum(o.products_produced),0) FROM cycle_observation o WHERE o.manufacturer_id=m.id) AS produced,
-                   (SELECT count(*) FROM bot_decision_log d WHERE d.manufacturer_id=m.id AND d.outcome='ACCEPTED') AS accepted,
-                   (SELECT count(*) FROM bot_decision_log d WHERE d.manufacturer_id=m.id AND d.outcome='STOCK_SKIP') AS stock_skips,
-                   (SELECT count(*) FROM bot_decision_log d WHERE d.manufacturer_id=m.id AND d.outcome='CREDIT_SKIP') AS credit_skips
-            FROM manufacturer m JOIN account a ON a.id=m.account_id
-            LEFT JOIN game_result gr ON gr.manufacturer_id=m.id WHERE m.game_id=? ORDER BY m.id
+                   m.production_capacity_per_day, m.current_product_count, m.balance, gr.result AS result_after_debt,
+                   coalesce(c.n,0) AS cycles, coalesce(s.sold,0) AS sold, coalesce(s.produced,0) AS produced,
+                   coalesce(s.days,0) AS observed_days, s.min_balance,
+                   round(100.0 * coalesce(s.sold,0) / nullif(sum(coalesce(s.sold,0)) over (),0),2) AS market_share,
+                   coalesce(d.accepted,0) AS accepted, coalesce(d.stock_skips,0) AS stock_skips,
+                   coalesce(d.credit_skips,0) AS credit_skips,
+                   CASE WHEN gr.result IS NOT NULL THEN rank() over (ORDER BY gr.result DESC NULLS LAST) END AS position
+            FROM participants m JOIN account a ON a.id=m.account_id
+            LEFT JOIN game_result gr ON gr.manufacturer_id=m.id
+            LEFT JOIN daily s ON s.manufacturer_id=m.id
+            LEFT JOIN cycles c ON c.manufacturer_id=m.id
+            LEFT JOIN decisions d ON d.manufacturer_id=m.id
+            ORDER BY gr.result DESC NULLS LAST, m.id
             """, gameId);
     }
 
@@ -235,9 +256,62 @@ public class BotAnalyticsReadRepository {
      */
     public List<Map<String, Object>> decisions(long runId, long manufacturerId) {
         return jdbc.queryForList("""
-            SELECT decision_day, policy, outcome, snapshot_json, proposed_action_json
+            SELECT id, decision_day, policy, outcome, proposed_action_json
             FROM bot_decision_log WHERE run_id=? AND manufacturer_id=? ORDER BY decision_day,id
             """, runId, manufacturerId);
+    }
+
+    /** Load the large snapshot only when a decision is expanded. */
+    public List<Map<String, Object>> decisionDetails(long runId, long decisionId) {
+        return jdbc.queryForList("""
+            SELECT snapshot_json, proposed_action_json FROM bot_decision_log WHERE run_id=? AND id=?
+            """, runId, decisionId);
+    }
+
+    /** On-demand audit using the SQL eligibility conditions of ml/export.py. */
+    public List<Map<String, Object>> trainingCoverage(long seriesId) {
+        return jdbc.queryForList("""
+            WITH logs AS (
+                SELECT l.id, l.manufacturer_id, l.policy, l.outcome, l.accepted_cycle_id, l.decision_day,
+                       l.snapshot_json, r.game_id, r.seed, r.completed_days
+                FROM bot_decision_log l JOIN experiment_run r ON r.id=l.run_id
+                JOIN experiment_series s ON s.id=r.series_id
+                WHERE r.series_id=? AND r.status='COMPLETED' AND s.mode='COLLECT'
+            ), eligible AS (
+                SELECT l.id, c.products_sold, c.advertising_intensity, p.quality_index, p.price, p.assortment,
+                       CASE WHEN daily.min_balance <= 0 THEN 1 ELSE 0 END AS risk
+                FROM logs l
+                JOIN production_parameters p ON p.id=l.accepted_cycle_id AND p.manufacturer_id=l.manufacturer_id
+                JOIN cycle_observation c ON c.production_parameters_id=p.id AND c.manufacturer_id=l.manufacturer_id
+                JOIN statistics_info before_day ON before_day.manufacturer_id=l.manufacturer_id
+                    AND before_day.trade_date=l.decision_day
+                JOIN statistics_info after_day ON after_day.manufacturer_id=l.manufacturer_id
+                    AND after_day.trade_date=c.end_date
+                JOIN LATERAL (
+                    SELECT min(d.balance) AS min_balance, count(d.balance) AS observed_balances
+                    FROM statistics_info d WHERE d.manufacturer_id=l.manufacturer_id
+                      AND d.trade_date > c.start_date AND d.trade_date <= c.end_date
+                ) daily ON true
+                WHERE l.outcome='ACCEPTED' AND c.complete AND c.expected_days > 0
+                  AND c.expected_days=c.observed_days AND daily.observed_balances=c.expected_days
+                  AND p.start_date=l.decision_day AND c.start_date=l.decision_day AND c.end_date<=l.completed_days
+                  AND l.snapshot_json::jsonb->>'opened'='true'
+                  AND before_day.balance IS NOT NULL AND after_day.balance IS NOT NULL
+                  AND c.ending_stock IS NOT NULL AND p.price IS NOT NULL
+                  AND p.product_count IS NOT NULL AND p.quality_index IS NOT NULL AND p.assortment IS NOT NULL
+            )
+            SELECT l.policy, count(DISTINCT l.game_id) AS games, count(DISTINCT l.seed) AS seeds,
+                   count(*) AS decisions, count(*) FILTER (WHERE l.outcome='ACCEPTED') AS accepted,
+                   count(*) FILTER (WHERE l.outcome='STOCK_SKIP') AS stock_skips,
+                   count(*) FILTER (WHERE l.outcome='CREDIT_SKIP') AS credit_skips,
+                   count(e.id) AS eligible, count(e.id) FILTER (WHERE e.products_sold=0) AS zero_sales,
+                   count(e.id) FILTER (WHERE e.advertising_intensity>0) AS advertised,
+                   count(e.id) FILTER (WHERE e.risk=1) AS risk_positive,
+                   min(e.price) AS min_price, max(e.price) AS max_price,
+                   min(e.quality_index) AS min_quality, max(e.quality_index) AS max_quality,
+                   min(e.assortment) AS min_assortment, max(e.assortment) AS max_assortment
+            FROM logs l LEFT JOIN eligible e ON e.id=l.id GROUP BY l.policy ORDER BY l.policy
+            """, seriesId);
     }
 
     /**

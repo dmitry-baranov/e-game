@@ -109,7 +109,14 @@ class BotAnalyticsNavigationIntegrationTest {
         assertFalse(((List<?>) details.get("cycles")).isEmpty());
         assertFalse(((List<?>) details.get("decisions")).isEmpty());
         assertTrue(((String) details.get("backUrl")).contains("market="));
-        assertTrue(((List<Map<String, Object>>) details.get("decisions")).stream().allMatch(d -> d.containsKey("plan")));
+        assertTrue(((List<Map<String, Object>>) details.get("decisions")).stream().allMatch(d -> d.containsKey("plan") && !d.containsKey("snapshot_json")));
+        var decisions = (List<Map<String, Object>>) details.get("decisions");
+        long decisionId = ((Number) decisions.get(0).get("id")).longValue();
+        assertNotNull(analytics.decisionDetails(runId, decisionId).get("snapshot_json"));
+        assertThrows(ResponseStatusException.class, () -> analytics.decisionDetails(-1L, decisionId));
+        var coverage = analytics.trainingCoverage(id);
+        assertFalse(coverage.isEmpty());
+        for (var row : coverage) assertTrue(((Number) row.get("eligible")).longValue() <= ((Number) row.get("accepted")).longValue());
         long firstBot = ((Number) ((List<Map<String, Object>>) details.get("players")).get(0).get("id")).longValue();
         long secondBot = ((Number) ((List<Map<String, Object>>) details.get("players")).get(1).get("id")).longValue();
         var compared = new ExtendedModelMap();
