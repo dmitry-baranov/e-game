@@ -177,6 +177,8 @@ public class ExperimentManager {
                 }
                 break;
             case "resume":
+                if (!ru.itis.diploma.game.service.EconomicRules.VERSION.equals(group.getEngineVersion()))
+                    throw new IllegalArgumentException("Серия создана старой версией экономики; используйте старую сборку или новую серию");
                 if ("PAUSED".equals(group.getStatus())) {
                     group.setStatus("RUNNING");
                 }

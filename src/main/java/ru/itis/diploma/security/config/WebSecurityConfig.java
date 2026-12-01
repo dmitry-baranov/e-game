@@ -29,10 +29,12 @@ public class WebSecurityConfig {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         http.authenticationProvider(provider)
-            .csrf(csrf -> csrf.disable())
-            .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+            .authorizeHttpRequests(requests -> requests
+                .requestMatchers("/sign-in","/sign-up","/error","/css/**","/favicon.ico").permitAll()
+                .requestMatchers("/admin/**").hasAuthority("ADMIN")
+                .anyRequest().authenticated())
             .rememberMe(remember -> remember.rememberMeParameter("rememberMe")
-                .tokenRepository(tokenRepository()).tokenValiditySeconds(60 * 60 * 24 * 365))
+                .tokenRepository(tokenRepository()).tokenValiditySeconds(60 * 60 * 24 * 30))
             .formLogin(form -> form.loginPage("/sign-in").defaultSuccessUrl("/profile")
                 .failureUrl("/sign-in?error").usernameParameter("email").passwordParameter("password"))
             .logout(logout -> logout.logoutUrl("/logout")

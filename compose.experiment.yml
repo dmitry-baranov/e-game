@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: experiments
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${EGAME_EXPERIMENT_DB_PASSWORD:?Set EGAME_EXPERIMENT_DB_PASSWORD}
     ports:
       - "127.0.0.1:5437:5432"
     volumes:
@@ -22,8 +22,9 @@ services:
       SERVER_PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://experiment-db:5432/experiments
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_DATASOURCE_PASSWORD: ${EGAME_EXPERIMENT_DB_PASSWORD:?Set EGAME_EXPERIMENT_DB_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      EGAME_SOURCE_COMMIT: ${EGAME_SOURCE_COMMIT:-unknown}
       EXPERIMENT_ENABLED: "true"
       EXPERIMENT_VIRTUAL_THREADS: ${EXPERIMENT_VIRTUAL_THREADS:-true}
       SPRING_JPA_SHOW_SQL: "false"

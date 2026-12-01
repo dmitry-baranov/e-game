@@ -5,7 +5,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.support.PeriodicTrigger;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import ru.itis.diploma.game.model.enums.GameStatus;
 import ru.itis.diploma.game.service.GameService;
@@ -31,7 +31,7 @@ public class TradingSessionController {
         return task != null && !task.isCancelled() && !task.isDone();
     }
 
-    @GetMapping("game/{id}/trading-sessions/start/{timeUnit}")
+    @PostMapping("game/{id}/trading-sessions/start/{timeUnit}")
     @PreAuthorize("hasAuthority('ADMIN')")
     public synchronized String startTradingSessions(@PathVariable("id") Long gameId, @PathVariable long timeUnit) {
         if (!isRunning(gameId)) {
@@ -45,7 +45,7 @@ public class TradingSessionController {
         return "redirect:/game/" + gameId;
     }
 
-    @GetMapping("game/{id}/trading-sessions/stop")
+    @PostMapping("game/{id}/trading-sessions/stop")
     @PreAuthorize("hasAuthority('ADMIN')")
     public synchronized String stopTradingSessions(@PathVariable("id") Long gameId) {
         ScheduledFuture<?> task = scheduledTasks.remove(gameId);

@@ -221,9 +221,10 @@ public class ManufacturerServiceImpl implements ManufacturerService {
 
     @Override
     public BigDecimal calculateManufacturerInvestmentCreditDebt(Manufacturer manufacturer, Game game) {
+        if (manufacturer.getInvestmentCreditDebt() == null || manufacturer.getInvestmentCreditDebt().signum() == 0) return BigDecimal.ZERO;
         var lastPayment = investmentCreditPaymentRepository.findAllByManufacturerId(
                 manufacturer.getId()).stream()
-            .max(Comparator.comparingInt(InvestmentCreditPayment::getDate)).get();
+            .max(Comparator.comparingInt(InvestmentCreditPayment::getDate)).orElseThrow();
         return manufacturer.getInvestmentCreditDebt()
             .add(calculateInvestmentCreditInterestAmountOnCurrentDay(
                 manufacturer.getInvestmentCreditDebt(),
@@ -326,8 +327,8 @@ public class ManufacturerServiceImpl implements ManufacturerService {
         if (p.getProductCount() == null || p.getProductCount() < 1 || p.getProductCount() > 1000000 ||
             p.getAssortment() == null || p.getAssortment() < 1 || p.getAssortment() > p.getProductCount() ||
             p.getQualityIndex() == null || p.getQualityIndex().signum() < 0 ||
-            p.getQualityIndex().compareTo(BigDecimal.ONE) > 0 || p.getQualityIndex().scale() > 6 ||
-            p.getPrice() == null || p.getPrice().compareTo(new BigDecimal("0.01")) < 0 || p.getPrice().compareTo(new BigDecimal("1000000000")) > 0 ||
+            p.getQualityIndex().compareTo(BigDecimal.ONE) > 0 || p.getQualityIndex().stripTrailingZeros().scale() > 2 ||
+            p.getPrice() == null || p.getPrice().compareTo(new BigDecimal("0.01")) < 0 || p.getPrice().compareTo(new BigDecimal("1000000000")) > 0 || p.getPrice().stripTrailingZeros().scale() > 2 ||
             p.getAdvertisingIntensityIndex() == null || p.getAdvertisingIntensityIndex() < 0 ||
             p.getAdvertisingIntensityIndex() > 7 || p.getAdvertisingDays() == null || p.getAdvertisingDays() < 0 ||
             (p.getAdvertisingDays() == 0) != (p.getAdvertisingIntensityIndex() == 0))

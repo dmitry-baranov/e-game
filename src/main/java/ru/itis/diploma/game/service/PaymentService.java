@@ -116,7 +116,7 @@ public class PaymentService {
                     .divide(manufacturer.getInvestmentCreditTermMonths()
                             .subtract(
                                 BigDecimal.valueOf(counts.getOrDefault(manufacturer.getId(),1L))
-                                    .subtract(BigDecimal.ONE)),
+                                    .subtract(BigDecimal.ONE)).max(BigDecimal.ONE),
                         2, RoundingMode.UP).min(debt);
                 var interestAmount = EconomicRules.interest(debt, game.getInterestRateInvestmentCredit(),game.getCurrentDay()-payment.getDate());
                 var cash = EconomicRules.available(manufacturer.getBalance());
@@ -138,10 +138,10 @@ public class PaymentService {
                         newPayment.setPrincipalPayment(BigDecimal.ZERO);
                         manufacturer.setInvestmentCreditDebt(debt.add(interestAmount.subtract(cash)));
                     }
-                    manufacturer.setBalance(BigDecimal.ZERO);
+                    manufacturer.setBalance(manufacturer.getBalance().min(BigDecimal.ZERO));
                     manufacturer.setInvestmentCreditTermMonths(manufacturer.getInvestmentCreditTermMonths().add(BigDecimal.ONE));
                 }
-                if (manufacturer.getInvestmentCreditDebt().signum() == 0) newPayment.setNextDate(null);
+                if (manufacturer.getInvestmentCreditDebt().signum() == 0) { newPayment.setNextDate(null); manufacturer.setInvestmentCreditIsRepaid(true); }
                 manufacturerRepository.save(manufacturer);
                 investmentCreditPaymentRepository.save(newPayment);
                 StatisticsInfo statisticsInfo = statistics.get(manufacturer.getId());
