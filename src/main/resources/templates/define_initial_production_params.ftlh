@@ -33,7 +33,7 @@
                     <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="/logout">Выйти</a>
+                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                 </li>
             </ul>
         </div>
@@ -43,7 +43,7 @@
 <div class="container" style="margin: 100px auto auto;">
     <p><a class="btn btn-outline-primary" href="/game/${game.id}/strategies">Посмотреть стартовые сценарии</a>
         Выбор курса не заполняет форму и не берёт кредит.</p>
-    <form class="row g-3 color-rect-border" method="post" action="/game/${game.id}/initial-production-parameters">
+    <form class="row g-3 color-rect-border" method="post" action="/game/${game.id}/initial-production-parameters"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
         <h1 style="text-align: center">Определите параметры открываемого предприятия</h1>
         <div class="row g-3">
             <h4 style="margin-top: 25px">Параметры производимой продукции:</h4>

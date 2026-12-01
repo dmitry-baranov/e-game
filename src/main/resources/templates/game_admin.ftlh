@@ -42,7 +42,7 @@
                     <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="/logout">Выйти</a>
+                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                 </li>
             </ul>
         </div>
@@ -128,7 +128,7 @@
                     </div>
 
                     <div class="col-md-4 d-flex justify-content-center">
-                        <form method="post" action="/game/${game.id}/finish">
+                        <form method="post" action="/game/${game.id}/finish"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
                             <button id="finishGame" class="btn btn-danger">
                                 Завершить игру
                             </button>
@@ -252,8 +252,8 @@
     }
 
     function startScheduler() {
-        fetch("/game/${game.id}/trading-sessions/start/" + schedulerPeriod)
-            .then(response => response.text())
+        fetch("/game/${game.id}/trading-sessions/start/" + schedulerPeriod, {method:"POST", headers:{"<#if csrfToken??>${csrfToken.headerName?js_string}<#else>X-CSRF-TOKEN</#if>":"<#if csrfToken??>${csrfToken.token?js_string}</#if>"}})
+            .then(response => { if (!response.ok) throw new Error('HTTP '+response.status); return response.text(); })
             .then(result => {
                 console.log(result);
                 startedTradingSessions = true;
@@ -263,8 +263,8 @@
     }
 
     function stopScheduler() {
-        fetch("/game/${game.id}/trading-sessions/stop")
-            .then(response => response.text())
+        fetch("/game/${game.id}/trading-sessions/stop", {method:"POST", headers:{"<#if csrfToken??>${csrfToken.headerName?js_string}<#else>X-CSRF-TOKEN</#if>":"<#if csrfToken??>${csrfToken.token?js_string}</#if>"}})
+            .then(response => { if (!response.ok) throw new Error('HTTP '+response.status); return response.text(); })
             .then(result => {
                 console.log(result);
                 startedTradingSessions = false;

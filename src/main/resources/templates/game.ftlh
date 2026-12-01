@@ -43,7 +43,7 @@
                     <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="/logout">Выйти</a>
+                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                 </li>
             </ul>
         </div>

@@ -7,7 +7,7 @@
           integrity="sha384-GLhlTQ8iRABdZLl6O3oVMWSktQOp6b7In1Zl3/Jr59b6EGGoI1aFkw7cmDA6j6gD" crossorigin="anonymous">
 </head>
 <body>
-<form action="/profile" method="post">
+<form action="/profile" method="post"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
     <label for="fullName">Полное имя</label>
     <input type="text" name="fullName" id="fullName" placeholder="Введите новое имя">
     <input type="submit" value="Сохранить">

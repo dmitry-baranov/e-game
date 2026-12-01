@@ -33,7 +33,7 @@
                     <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="/logout">Выйти</a>
+                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                 </li>
             </ul>
         </div>
@@ -41,7 +41,7 @@
 </nav>
 
 <div class="container" style="margin: 100px auto auto;">
-    <form class="row g-3 color-rect-border" method="post" action="/game/${game.id}/production-parameters">
+    <form class="row g-3 color-rect-border" method="post" action="/game/${game.id}/production-parameters"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
         <h1 style="text-align: center">Определите новые параметры производства</h1>
         <h4 style="margin-top: 25px">Ваш баланс: ${manufacturer.balance} руб.</h4>
         <h4 style="margin-top: 10px">Ваша мощность производства: ${manufacturer.productionCapacityPerDay} ед/сутки</h4>

@@ -60,7 +60,7 @@
                      class="img-fluid" alt="Sample image">
             </div>
             <div class="col-md-8 col-lg-6 col-xl-4 offset-xl-1">
-                <form action="/sign-up" method="post">
+                <form action="/sign-up" method="post"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
                     <@spring.bind path="signUpForm"/>
                     <p class="error">${spring.status.errorMessage}</p>
 

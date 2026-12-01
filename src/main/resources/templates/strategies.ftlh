@@ -11,11 +11,11 @@
 <#if !snapshot.isOpened()><p>Партия — число изделий за цикл; мощность — сколько можно выпустить за день.
     Ассортимент — число видов продукции. Качество и реклама повышают расходы и не гарантируют спрос.
     Для открытия предприятия проверяйте расчёт в форме самостоятельно.</p></#if>
-<form method="post" action="/game/${gameId}/strategies/recommend" class="my-3">
+<form method="post" action="/game/${gameId}/strategies/recommend" class="my-3"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
     <input type="hidden" name="requestKey" value="${requestKey}">
     <button class="btn btn-primary">${snapshot.isOpened()?then('Получить рекомендации', 'Посмотреть стартовые сценарии')}</button>
 </form>
-<form method="post" action="/game/${gameId}/strategies/history-preference" class="my-3">
+<form method="post" action="/game/${gameId}/strategies/history-preference" class="my-3"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
     <label><input type="checkbox" name="enabled" value="true" <#if owner.saveRecommendationHistory?? && owner.saveRecommendationHistory>checked</#if>> Сохранять историю рекомендаций</label>
     <button class="btn btn-outline-secondary btn-sm">Сохранить настройку</button>
 </form>
@@ -42,7 +42,7 @@
             <#if card.lowCash??><p>Условные деньги к концу цикла после известной оценки платежей и налога:
                 ${card.lowCash} / ${card.normalCash} / ${card.highCash}. Новые долги и неизвестные расходы не учтены.</p></#if>
             <#if card.key != 'PERSONAL:null'>
-                <form method="post" action="/game/${gameId}/strategies/select">
+                <form method="post" action="/game/${gameId}/strategies/select"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
                     <input type="hidden" name="course" value="${card.key}">
                     <#if advice.historyId??><input type="hidden" name="historyId" value="${advice.historyId}"></#if>
                     <button class="btn btn-outline-primary">Выбрать стратегию (только курс)</button>
@@ -56,12 +56,12 @@
 <p>Сохранённые планы остаются доступными при выключенной истории советов. Расчёты пересчитываются по текущим данным при сравнении.</p>
 <ul><#list plans as saved>
     <li><a href="/game/${gameId}/strategies?planId=${saved.id}">${saved.name}</a> —
-        <form class="d-inline" method="post" action="/game/${gameId}/strategies/delete/${saved.id}">
+        <form class="d-inline" method="post" action="/game/${gameId}/strategies/delete/${saved.id}"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
             <button class="btn btn-link btn-sm">Удалить</button></form></li>
 </#list></ul>
 <h3><#if plan.id??>Изменить сценарий<#else>Создать свой сценарий</#if></h3>
 <p>Сравнение выполняется без сохранения. Сохранение не создаёт партию и не берёт кредит.</p>
-<form method="post" class="row g-2">
+<form method="post" class="row g-2"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
     <#if plan.id??><input type="hidden" name="id" value="${plan.id}"></#if>
     <div class="col-md-6"><label>Название <input class="form-control" name="name" maxlength="100" required value="${plan.name!}"></label></div>
     <div class="col-md-3"><label>Партия <input class="form-control" name="productCount" type="number" min="1" required value="${plan.productCount!}"></label></div>

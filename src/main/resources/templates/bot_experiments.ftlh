@@ -3,7 +3,7 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Создать серию ботов</title><link rel="stylesheet" href="/css/bot-experiments.css"></head>
 <body><nav aria-label="Эксперименты"><a href="/profile">Профиль</a><a href="/admin/bot-analytics">Обзор серий</a><a href="/admin/bot-experiments" aria-current="page">Создать серию</a></nav><h1>Создать серию игр</h1><p>Проверьте условия и состав ближайших игр в предпросмотре перед запуском.</p>
 <#if error??><p role="alert" class="error">${error?html}</p></#if>
-<form method="post" id="settings">
+<form method="post" id="settings"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
 <fieldset><legend>Цель и выполнение</legend>
 <label>Завершённых игр <input name="target" type="number" min="1" max="10000" value="${config.target?c}" required></label>
 <label>Одновременно <input name="parallel" type="number" min="1" max="10" value="${config.parallel?c}" required></label>
