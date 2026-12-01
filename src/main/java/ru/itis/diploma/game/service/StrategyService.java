@@ -25,8 +25,6 @@ public class StrategyService {
     private final ManufacturerRepository manufacturers;
     private final PersonalScenarioRepository personal;
     private final RecommendationHistoryRepository history;
-    private final StrategyTrainingEpisodeRepository episodes;
-    private final StrategyExplanationService explanations;
     private final ObjectMapper mapper;
 
     @Transactional
@@ -51,7 +49,6 @@ public class StrategyService {
             advice.setCourseMismatch("Текущие параметры производства отличаются от ориентиров выбранного курса. " +
                 "Игрок может оставить их без изменения или самостоятельно скорректировать форму.");
         }
-        advice.setAiExplanation(explanations.explain(advice));
         if (Boolean.TRUE.equals(owner.getSaveRecommendationHistory())) {
             var record = new RecommendationHistory();
             record.setManufacturer(owner); record.setRequestKey(requestKey);
@@ -110,14 +107,6 @@ public class StrategyService {
         Manufacturer owner = snapshots.owner(gameId, accountId);
         owner.setSaveRecommendationHistory(enabled);
         manufacturers.save(owner);
-    }
-
-    @Transactional
-    public void trainingPreference(Long gameId, Long accountId, boolean enabled) {
-        Manufacturer owner = snapshots.owner(gameId, accountId);
-        owner.setAllowStrategyTraining(enabled);
-        manufacturers.save(owner);
-        if (!enabled) episodes.deleteByManufacturerId(owner.getId());
     }
 
     @Transactional(readOnly = true)

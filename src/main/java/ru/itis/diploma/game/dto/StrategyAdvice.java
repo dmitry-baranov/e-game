@@ -19,30 +19,10 @@ public class StrategyAdvice {
     private String selectedStrategy;
     /** Пояснение о несовпадении выбранного курса и текущего состояния. */
     private String courseMismatch;
-    /** Необязательное текстовое объяснение рекомендаций от ИИ. */
-    private String aiExplanation;
-    /** Диагностика причины неприменимости модели, не прогноз и не пояснение ИИ. */
-    @JsonIgnore
-    private String modelFallbackReason;
     /** ID сохранённого ответа в истории рекомендаций; может отсутствовать. */
     private Long historyId;
     /** Варианты плана, предложенные игроку. */
     private List<Card> recommendations;
-    /** Мнения отдельных обученных моделей о предлагаемом действии. */
-    private List<ModelOpinion> modelOpinions;
-
-    /** Краткое мнение отдельной модели о варианте действий. */
-    @Data
-    public static class ModelOpinion {
-        /** Название модели. */
-        private String model;
-        /** Версия модели. */
-        private String version;
-        /** Предлагаемое действие. */
-        private String action;
-        /** Объяснение предпочтения действия. */
-        private String rationale;
-    }
 
     /** Один вариант рекомендованного плана и связанные с ним оценки. */
     @Data
@@ -59,18 +39,6 @@ public class StrategyAdvice {
         private String riskLevel;
         /** Предположение, на котором основана оценка. */
         private String assumption;
-        /** Источник карточки: правила или обученная модель. */
-        private String source = "RULES";
-        /** Название модели при модельной рекомендации. */
-        private String modelName;
-        /** Версия модели при модельной рекомендации. */
-        private String modelVersion;
-        /** Пессимистичный прогноз продаж модели, штук. */
-        private Integer modelLowSales;
-        /** Типичный прогноз продаж модели, штук. */
-        private Integer modelTypicalSales;
-        /** Оптимистичный прогноз продаж модели, штук. */
-        private Integer modelHighSales;
         /** Предложенный размер партии. */
         private Integer productCount;
         /** Предложенная мощность в штуках за день. */

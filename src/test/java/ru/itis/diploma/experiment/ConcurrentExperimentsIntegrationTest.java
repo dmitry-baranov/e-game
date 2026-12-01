@@ -1,5 +1,6 @@
 package ru.itis.diploma.experiment;
 
+import ru.itis.diploma.experiment.bot.BotPolicies;
 import ru.itis.diploma.experiment.model.ExperimentRun;
 import ru.itis.diploma.experiment.repository.ExperimentRunRepository;
 import ru.itis.diploma.experiment.service.ExperimentManager;
@@ -101,12 +102,14 @@ class ConcurrentExperimentsIntegrationTest {
             config.setTarget(1);
             config.setMaxAttempts(1);
             config.setParallel(1);
-            config.setMinBots(2);
-            config.setMaxBots(2);
+            config.setMinBots(3);
+            config.setMaxBots(3);
             config.setMinDays(30);
             config.setMaxDays(30);
-            config.setPolicyMix("CAUTIOUS,PRICE");
-            ids.add(manager.create(config).getId());
+            config.setPolicyMix("CAUTIOUS,PRICE,STOCK");
+            var series = manager.create(config);
+            assertEquals(BotPolicies.VERSION, series.getPolicyVersion());
+            ids.add(series.getId());
         }
 
         Instant deadline = Instant.now().plus(Duration.ofMinutes(2));
@@ -117,7 +120,7 @@ class ConcurrentExperimentsIntegrationTest {
                     var game = games.findById(attempt.getGame().getId()).orElseThrow();
                     assertEquals(GameStatus.FINISHED, game.getStatus());
                     assertEquals(30, attempt.getCompletedDays());
-                    assertEquals(60, statistics.countByManufacturer_Game_Id(game.getId()));
+                    assertEquals(90, statistics.countByManufacturer_Game_Id(game.getId()));
                 }
                 assertEquals(3, attempts.stream().map(ExperimentRun::getMarket).distinct().count());
                 return;

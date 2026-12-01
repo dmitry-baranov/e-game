@@ -9,7 +9,6 @@ import ru.itis.diploma.game.model.enums.GameStatus;
 import ru.itis.diploma.game.repository.*;
 import ru.itis.diploma.game.service.*;
 import ru.itis.diploma.game.dto.StrategyPlan;
-import ru.itis.diploma.game.dto.InitialProductionParameters;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -29,8 +28,6 @@ class TradingStateIntegrationTest {
     @Autowired private StrategyCoordinator coordinator;
     @Autowired private StrategyService strategyService;
     @Autowired private RecommendationHistoryRepository recommendations;
-    @Autowired private StrategyTrainingEpisodeRepository trainingEpisodes;
-    @Autowired private ManufacturerService manufacturerService;
     @Autowired private EntityManager entityManager;
     @Autowired private TradingSessionResultsRepository purchases;
 
@@ -56,46 +53,6 @@ class TradingStateIntegrationTest {
         assertFalse(purchases.findById(fresh.getId()).orElseThrow().getIsWornOut());
         assertFalse(purchases.findById(zero.getId()).orElseThrow().getIsWornOut());
         assertFalse(purchases.findById(foreign.getId()).orElseThrow().getIsWornOut());
-    }
-
-    @Test
-    @Transactional
-    void trainingConsentCapturesPreDecisionOnlyAndRevocationRemovesEpisode() {
-        var game = games.save(Game.builder().name("ML").status(GameStatus.CREATED).currentDay(0)
-            .baseCostPrice(BigDecimal.TEN).baseAdvertisementPrice(BigDecimal.ONE).productPower(BigDecimal.TEN)
-            .salesTax(BigDecimal.TEN).interestRateInvestmentCredit(BigDecimal.TEN)
-            .interestRateBusinessCredit(BigDecimal.TEN).investmentCreditTermMonths(BigDecimal.TEN)
-            .purchaseLimit(999).build());
-        var account = accounts.save(Account.builder().email("ml-consent@example.test").build());
-        var owner = manufacturers.save(Manufacturer.builder().game(game).account(account)
-            .currentProductCount(0).build());
-        var action = new InitialProductionParameters();
-        action.setProductCount(10); action.setProductionCapacityPerDay(10);
-        action.setPrice(BigDecimal.TEN); action.setQualityIndex(BigDecimal.ONE);
-        action.setAssortment(1); action.setAdvertisingIntensityIndex(0); action.setAdvertisingDays(0);
-        manufacturerService.defineInitialProductionParameters(action, account.getId(), game);
-        assertEquals(0, trainingEpisodes.countByManufacturerId(owner.getId()));
-
-        // Independent of recommendation history; an opted-in player starts a new game.
-        var game2 = games.save(Game.builder().name("ML2").status(GameStatus.CREATED).currentDay(0)
-            .baseCostPrice(BigDecimal.TEN).baseAdvertisementPrice(BigDecimal.ONE).productPower(BigDecimal.TEN)
-            .salesTax(BigDecimal.TEN).interestRateInvestmentCredit(BigDecimal.TEN)
-            .interestRateBusinessCredit(BigDecimal.TEN).investmentCreditTermMonths(BigDecimal.TEN)
-            .purchaseLimit(999).build());
-        var opted = manufacturers.save(Manufacturer.builder().game(game2).account(account)
-            .allowStrategyTraining(true).saveRecommendationHistory(false).currentProductCount(0).build());
-        manufacturerService.defineInitialProductionParameters(action, account.getId(), game2);
-        var saved = trainingEpisodes.findAll().stream()
-            .filter(e -> e.getManufacturer().getId().equals(opted.getId())).toList();
-        assertEquals(1, saved.size());
-        assertFalse(saved.get(0).getSnapshotJson().contains("purchaseLimit"));
-        assertTrue(saved.get(0).getSnapshotJson().contains("\"opened\":false"));
-        assertFalse(saved.get(0).getActionJson().contains("account"));
-        strategyService.trainingPreference(game2.getId(), account.getId(), false);
-        entityManager.flush(); entityManager.clear();
-        assertEquals(0, trainingEpisodes.countByManufacturerId(opted.getId()));
-        assertFalse(manufacturers.findById(opted.getId()).orElseThrow().getAllowStrategyTraining());
-        assertTrue(recommendations.findByManufacturerIdOrderByCreatedAtDesc(opted.getId()).isEmpty());
     }
 
     @Test

@@ -22,8 +22,6 @@ public class ExperimentSeries {
     private String status = "RUNNING";
     /** Назначение серии: новые игры COLLECT; EVALUATE хранится для старых оценок. */
     private String mode = "COLLECT";
-    /** Версия закреплённой модели для исторических оценочных серий; иначе null. */
-    private String modelVersion;
     /** Версия генератора рынков, позволяющая воспроизвести следующие попытки. */
     private String generatorVersion;
     /** Версия правил ботов и проверок, сохранённая при создании серии. */

@@ -1,2 +1,0 @@
--- Flyway owns the analytics views together with their source tables. See
--- db/migration/V1__baseline.sql; this file is intentionally not executable DDL.

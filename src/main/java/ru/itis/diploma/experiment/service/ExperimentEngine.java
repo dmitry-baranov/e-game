@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import ru.itis.diploma.game.dto.*;
 import ru.itis.diploma.experiment.bot.BotDecisions;
 import ru.itis.diploma.experiment.bot.BotParticipants;
+import ru.itis.diploma.experiment.bot.BotPolicies;
 import ru.itis.diploma.experiment.bot.model.BotDecision;
 import ru.itis.diploma.experiment.model.BotDecisionLog;
 import ru.itis.diploma.experiment.model.ExperimentRun;
@@ -23,6 +24,7 @@ import ru.itis.diploma.game.repository.*;
 import ru.itis.diploma.game.service.*;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -49,7 +51,6 @@ public class ExperimentEngine {
     private final GameSimulation gameSimulation;
     private final ManufacturerService manufacturerService;
     private final GameDayReadModel gameDayReadModel;
-    private final StrategyTrainingCapture trainingCapture;
     private final BotDecisions botDecisions;
     private final ExperimentDecisionJournal journal;
     private final ProductionParametersRepository productions;
@@ -221,10 +222,11 @@ public class ExperimentEngine {
      * @param player производитель, для которого выбирается действие
      * @param view снимок состояния до решений текущего дня
      * @param index устойчивый индекс производителя в игре
+     * @param version сохранённая версия политик серии
      * @return предложение вместе с контекстом последующего применения
      */
-    private ProposedDecision propose(Manufacturer player, StrategySnapshot view, int index) {
-        BotDecision decision = botDecisions.decide(player, view, index);
+    private ProposedDecision propose(Manufacturer player, StrategySnapshot view, int index, String version) {
+        BotDecision decision = botDecisions.decide(player, view, index, version);
         return new ProposedDecision(player, view, decision, index);
     }
 
@@ -233,7 +235,7 @@ public class ExperimentEngine {
      * Все изменения выполняются в транзакции первого шага игрового дня.
      *
      * @param run запускаемый эксперимент
-     * @param group серия с версиями политики и модели
+     * @param group серия с версией политик
      * @param game создаваемая игровая сессия
      */
     private void startGame(ExperimentRun run, ExperimentSeries group, Game game) {
@@ -246,21 +248,19 @@ public class ExperimentEngine {
             var player = players.get(i);
             Long accountId = player.getAccount().getId();
             StrategySnapshot view = views.get(accountId);
-            proposed.add(propose(player, view, i));
+            proposed.add(propose(player, view, i, group.getPolicyVersion()));
         }
-        trainingCapture.withPreDecisionSnapshots(run.getId(), views, () -> {
-            for (var choice : proposed) {
-                BotDecisionLog decisionLog = journal.logDecision(run, choice.player(), choice.view(), choice.decision(),
-                    "ACCEPTED", group.getModelVersion());
-                var initial = new InitialProductionParameters();
-                copy(choice.decision().action(), initial);
-                initial.setProductionCapacityPerDay(10 + choice.index() % 5);
-                Long accountId = choice.player().getAccount().getId();
-                ProductionParameters cycle = manufacturerService.defineInitialProductionParameters(
-                    initial, accountId, game);
-                journal.acceptCycle(decisionLog, cycle);
-            }
-        });
+        for (var choice : proposed) {
+            BotDecisionLog decisionLog = journal.logDecision(run, choice.player(), choice.view(), choice.decision(),
+                "ACCEPTED");
+            var initial = new InitialProductionParameters();
+            copy(choice.decision().action(), initial);
+            initial.setProductionCapacityPerDay(10 + choice.index() % 5);
+            Long accountId = choice.player().getAccount().getId();
+            ProductionParameters cycle = manufacturerService.defineInitialProductionParameters(
+                initial, accountId, game);
+            journal.acceptCycle(decisionLog, cycle);
+        }
         game.setStatus(GameStatus.STARTED);
     }
 
@@ -303,7 +303,7 @@ public class ExperimentEngine {
      * проверяет и применяет их, чтобы ни один бот не видел решения соперников за тот же день.
      *
      * @param run текущий экспериментальный запуск
-     * @param group серия с версиями политики и модели
+     * @param group серия с версией политик
      * @param game активная игровая сессия
      */
     private void decideAndApplyProduction(ExperimentRun run, ExperimentSeries group, Game game) {
@@ -335,18 +335,11 @@ public class ExperimentEngine {
             if (skipRepeated && journal.unchangedAfterSkip(run, player, view)) {
                 continue;
             }
-            proposed.add(propose(player, view, i));
+            proposed.add(propose(player, view, i, group.getPolicyVersion()));
         }
-        Map<Long, StrategySnapshot> candidateViews = new HashMap<>();
         for (ProposedDecision choice : proposed) {
-            Long accountId = choice.player().getAccount().getId();
-            candidateViews.put(accountId, choice.view());
+            applyProduction(run, group, game, choice);
         }
-        trainingCapture.withPreDecisionSnapshots(run.getId(), candidateViews, () -> {
-            for (ProposedDecision choice : proposed) {
-                applyProduction(run, group, game, choice);
-            }
-        });
     }
 
     /**
@@ -360,14 +353,23 @@ public class ExperimentEngine {
      */
     private void applyProduction(ExperimentRun run, ExperimentSeries group, Game game, ProposedDecision choice) {
         var player = choice.player();
-        var plan = choice.decision().action();
-        // Старые версии политик сохраняют историческое поведение без проверки склада.
-        if (group.getPolicyVersion() != null && player.getCurrentProductCount() > plan.getProductCount()) {
-            journal.logDecision(run, player, choice.view(), choice.decision(), "STOCK_SKIP", group.getModelVersion());
+        var decision = choice.decision();
+        var plan = decision.action();
+        boolean adaptive = BotPolicies.VERSION.equals(group.getPolicyVersion());
+        int stock = player.getCurrentProductCount();
+        Integer reorderPoint = decision.reorderPoint();
+        // Для адаптивной партии остаток уже вычтен из её размера; сравниваем с целью, а не с новой партией.
+        boolean enoughStock = adaptive ? reorderPoint != null && stock >= reorderPoint
+            : group.getPolicyVersion() != null && stock > plan.getProductCount();
+        if (enoughStock) {
+            journal.logDecision(run, player, choice.view(), choice.decision(), "STOCK_SKIP");
             run.setStockSkips(run.getStockSkips() + 1);
             return;
         }
         BigDecimal unitCost = game.getBaseCostPrice().multiply(plan.getQualityIndex());
+        if (adaptive) {
+            unitCost = unitCost.setScale(2, RoundingMode.HALF_UP);
+        }
         BigDecimal productionCost = unitCost.multiply(BigDecimal.valueOf(plan.getProductCount()));
         int advertisingUnits = plan.getAdvertisingIntensityIndex() * plan.getAdvertisingDays();
         BigDecimal advertisingCost = game.getBaseAdvertisementPrice().multiply(BigDecimal.valueOf(advertisingUnits));
@@ -376,8 +378,8 @@ public class ExperimentEngine {
         BigDecimal baseCost = game.getBaseCostPrice();
         BigDecimal creditMultiplier = BigDecimal.valueOf(80);
         BigDecimal creditLimit = baseCost.multiply(creditMultiplier);
-        if (shortfall.compareTo(creditLimit) > 0) {
-            journal.logDecision(run, player, choice.view(), choice.decision(), "CREDIT_SKIP", group.getModelVersion());
+        if (!decision.hasBudget() || shortfall.compareTo(creditLimit) > 0) {
+            journal.logDecision(run, player, choice.view(), choice.decision(), "CREDIT_SKIP");
             run.setCreditSkips(run.getCreditSkips() + 1);
             return;
         }
@@ -385,7 +387,7 @@ public class ExperimentEngine {
         copy(plan, next);
         next.setBusinessCreditAmount(shortfall);
         var decisionLog = journal.logDecision(run, player, choice.view(), choice.decision(),
-            "ACCEPTED", group.getModelVersion());
+            "ACCEPTED");
         var cycle = manufacturerService.defineNewProductionParameters(next, player.getAccount().getId(), game);
         journal.acceptCycle(decisionLog, cycle);
     }
@@ -417,7 +419,7 @@ public class ExperimentEngine {
     }
 
     /**
-     * Завершённый COLLECT-запуск всегда пригоден: неполные циклы отдельно отсеиваются при обучении.
+     * Завершённый COLLECT-запуск засчитывается, даже если отдельные циклы не завершились.
      * Для EVALUATE обе половины становятся COMPLETED только после удачного завершения партнёра;
      * если одна непригодна, в статистику эффекта не должна попасть вся пара.
      *

@@ -21,22 +21,10 @@ public class BotDecisionLog {
     private int decisionDay;
     /** Имя политики бота, например CAUTIOUS, PRICE или STOCK. */
     private String policy;
-    /** Версия модели в серии старой оценки; у COLLECT может отсутствовать. */
-    private String modelVersion;
     /** Результат проверки: ACCEPTED, STOCK_SKIP или CREDIT_SKIP. */
     private String outcome;
-    /** Исторический признак применения ML-модели; у текущих ботов false. */
-    private boolean usedModel;
-    /** Исторический признак замены модели правилами; у текущих ботов false. */
-    private boolean fallback;
-    /** Причина исторического возврата к правилам; у текущих ботов null. */
-    private String fallbackReason;
-    /** Источник плана: у текущих ботов совпадает с именем политики. */
-    private String recommendationSource;
     /** JSON доступного боту снимка до принятия решения. */
     @Column(columnDefinition = "text", nullable = false) private String snapshotJson;
     /** JSON предложенных параметров производства, даже если план отклонён. */
     @Column(columnDefinition = "text", nullable = false) private String proposedActionJson;
-    /** JSON карточек-кандидатов старой рекомендательной системы; сейчас пустой список. */
-    @Column(columnDefinition = "text") private String candidatesJson;
 }

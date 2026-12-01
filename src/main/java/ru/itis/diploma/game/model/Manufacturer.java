@@ -61,10 +61,6 @@ public class Manufacturer {
     @Builder.Default
     private Boolean saveRecommendationHistory = false;
 
-    /** Согласие на сбор собственных эпизодов для обучения; у COLLECT-ботов включено. */
-    @Builder.Default
-    private Boolean allowStrategyTraining = false;
-
     /** Производственная мощность предприятия в единицах товара за день. */
     private Integer productionCapacityPerDay;
 

@@ -10,7 +10,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
-import ru.itis.diploma.experiment.service.ExperimentManager;
 import ru.itis.diploma.experiment.model.ExperimentRun;
 import ru.itis.diploma.experiment.repository.ExperimentRunRepository;
 import ru.itis.diploma.experiment.service.ExperimentScenarios;
@@ -33,7 +32,6 @@ public class BotAnalyticsController {
     private final ExperimentRunRepository runs;
     private final ExperimentSeriesRepository series;
     private final ExperimentReports reports;
-    private final ExperimentManager manager;
     private final BotAnalyticsReadRepository analytics;
     private final com.fasterxml.jackson.databind.ObjectMapper mapper;
 
@@ -91,8 +89,6 @@ public class BotAnalyticsController {
         // Срез по рынку и политике вычисляется по завершённым играм; нулевые/неполные
         // попытки остаются в счётчиках статусов, но не превращаются в финансовые итоги.
         model.addAttribute("marketPolicies", analytics.marketPolicies(id));
-        boolean trainingAvailable = analytics.hasTrainingReports();
-        model.addAttribute("training", trainingAvailable ? analytics.trainingReports(id) : List.of());
         model.addAttribute("games", analytics.runs(id, status, market, page * 50));
         model.addAttribute("page", page);
         long count = analytics.runCount(id, status, market);
@@ -129,17 +125,15 @@ public class BotAnalyticsController {
                       @RequestParam(defaultValue = "") String market, Model model) {
         var run = runs.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (run.getGame() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        if (!List.of("series", "evaluation", "game", "status").contains(from) || page < 0 || page > 100000 ||
+        if (!List.of("series", "game", "status").contains(from) || page < 0 || page > 100000 ||
             !List.of("", "COMPLETED", "INCOMPLETE", "ERROR", "CANCELLED", "RUNNING", "QUEUED", "WAITING_PAIR").contains(status) ||
-            !marketAllowed(market) ||
-            ("evaluation".equals(from) && !"EVALUATE".equals(run.getSeries().getMode())))
+            !marketAllowed(market))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         Long game = run.getGame().getId();
         String seriesUrl = UriComponentsBuilder.fromPath("/admin/bot-analytics/series/{id}")
             .queryParam("page", page).queryParam("status", status).queryParam("market", market)
             .buildAndExpand(run.getSeries().getId()).encode().toUriString();
         String backUrl = switch (from) {
-            case "evaluation" -> "/admin/bot-analytics/evaluations/" + run.getSeries().getId();
             case "game" -> "/game/" + game;
             case "status" -> "/admin/bot-experiments/" + run.getSeries().getId();
             default -> seriesUrl;
@@ -150,7 +144,6 @@ public class BotAnalyticsController {
         model.addAttribute("statusFilter", status);
         model.addAttribute("marketFilter", market);
         model.addAttribute("backLabel", switch (from) {
-            case "evaluation" -> "К парной оценке";
             case "game" -> "К странице игры";
             case "status" -> "К управлению серией";
             default -> "К списку игр серии";
@@ -196,7 +189,6 @@ public class BotAnalyticsController {
                 decision.put("plan", describePlan(actionJson));
             }
             model.addAttribute("decisions", decisions);
-            model.addAttribute("episodes", analytics.episodes(bot));
         }
         return "bot_analytics_run";
     }
@@ -226,28 +218,6 @@ public class BotAnalyticsController {
     }
 
     /**
-     * Показывает результаты парной оценки правил и модели для серии.
-     *
-     * @param id идентификатор оценочной серии
-     * @param model модель представления
-     * @return имя шаблона парной оценки
-     * @throws ResponseStatusException если серия не найдена или не работает в режиме оценки
-     */
-    @GetMapping("/evaluations/{id}")
-    public String evaluation(@PathVariable Long id, Model model) {
-        var group = series.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (!"EVALUATE".equals(group.getMode())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        model.addAttribute("title", "Оценка серии #" + id);
-        model.addAttribute("group", group);
-        model.addAttribute("report", reports.report(id));
-        boolean trainingAvailable = analytics.hasTrainingReports() && group.getModelVersion() != null;
-        model.addAttribute("trainingId", trainingAvailable ? analytics.trainingModel(group.getModelVersion()) : List.of());
-        return "bot_analytics_evaluation";
-    }
-
-    /**
      * Проверяет, допустимо ли имя рынка в фильтре аналитики.
      *
      * @param name имя рынка или пустая строка без фильтрации
@@ -257,85 +227,4 @@ public class BotAnalyticsController {
         return name.isEmpty() || ExperimentScenarios.MARKET_NAMES.contains(name);
     }
 
-    /**
-     * Возвращает текущее состояние обучения в формате JSON.
-     *
-     * @return отчёт подсистемы обучения
-     */
-    @GetMapping("/training-report") @ResponseBody
-    public com.fasterxml.jackson.databind.JsonNode trainingReport() {
-        return manager.trainingReport();
-    }
-
-    /**
-     * Показывает историю запусков обучения моделей.
-     *
-     * @param model модель представления
-     * @return имя шаблона истории обучения
-     */
-    @GetMapping("/training")
-    public String training(Model model) {
-        model.addAttribute("runs", mapper.convertValue(manager.trainingRuns(), List.class));
-        return "bot_analytics_training";
-    }
-
-    /**
-     * Показывает отчёт конкретного запуска обучения и проверяет контекст перехода.
-     *
-     * @param id идентификатор запуска обучения
-     * @param from тип исходной страницы
-     * @param series идентификатор связанной серии при возврате к серии или оценке
-     * @param model модель представления
-     * @return имя шаблона отчёта запуска обучения
-     * @throws ResponseStatusException если контекст перехода не поддерживается или не соответствует отчёту
-     */
-    @GetMapping("/training/{id}")
-    public String training(@PathVariable String id, @RequestParam(defaultValue = "training") String from,
-                           @RequestParam(required = false) Long series, Model model) {
-        if (!List.of("training", "series", "evaluation").contains(from)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        var report = manager.trainingRun(id);
-        if (!"training".equals(from)) {
-            var origin = series == null ? null : this.series.findById(series).orElse(null);
-            if (origin == null || ("evaluation".equals(from) && !"EVALUATE".equals(origin.getMode()))) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-            }
-            if ("series".equals(from)) {
-                boolean belongsToSeries = false;
-                for (JsonNode item : report.path("series_ids")) {
-                    if (item.asText().equals(series.toString())) {
-                        belongsToSeries = true;
-                        break;
-                    }
-                }
-                if (!belongsToSeries) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-                }
-            }
-        }
-        model.addAttribute("backUrl", switch (from) {
-            case "series" -> "/admin/bot-analytics/series/" + series;
-            case "evaluation" -> "/admin/bot-analytics/evaluations/" + series;
-            default -> "/admin/bot-analytics/training";
-        });
-        model.addAttribute("backLabel", switch (from) {
-            case "series" -> "К серии";
-            case "evaluation" -> "К парной оценке";
-            default -> "К истории обучения";
-        });
-        model.addAttribute("report", mapper.convertValue(report, Map.class));
-        return "bot_analytics_training_run";
-    }
-
-    /**
-     * Возвращает исходный JSON-отчёт запуска обучения.
-     *
-     * @param id идентификатор запуска обучения
-     * @return отчёт выбранного запуска
-     */
-    @GetMapping("/training/{id}/json") @ResponseBody
-    public com.fasterxml.jackson.databind.JsonNode trainingJson(@PathVariable String id) {
-        return manager.trainingRun(id);
-    }
 }

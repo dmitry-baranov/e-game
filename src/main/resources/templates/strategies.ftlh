@@ -15,11 +15,6 @@
     <input type="hidden" name="requestKey" value="${requestKey}">
     <button class="btn btn-primary">${snapshot.isOpened()?then('Получить рекомендации', 'Посмотреть стартовые сценарии')}</button>
 </form>
-<form method="post" action="/game/${gameId}/strategies/training-preference" class="my-3">
-    <label><input type="checkbox" name="enabled" value="true" <#if owner.allowStrategyTraining?? && owner.allowStrategyTraining>checked</#if>> Разрешить использование моих будущих партий для обучения моделей (независимо от истории советов)</label>
-    <button class="btn btn-outline-secondary btn-sm">Сохранить согласие</button>
-    <small class="d-block">Если снять отметку, записанные для обучения эпизоды этой партии удаляются. Ранее опубликованные модели могут содержать обобщённые закономерности.</small>
-</form>
 <form method="post" action="/game/${gameId}/strategies/history-preference" class="my-3">
     <label><input type="checkbox" name="enabled" value="true" <#if owner.saveRecommendationHistory?? && owner.saveRecommendationHistory>checked</#if>> Сохранять историю рекомендаций</label>
     <button class="btn btn-outline-secondary btn-sm">Сохранить настройку</button>
@@ -27,18 +22,12 @@
 <#if advice??>
     <h2>Сценарии на день ${advice.gameDay} (${advice.generatedAtText})</h2>
     <#if advice.courseMismatch??><p class="alert alert-warning">${advice.courseMismatch}</p></#if>
-    <#if advice.aiExplanation??><p class="alert alert-info">Пояснение ИИ: ${advice.aiExplanation}</p></#if>
-    <#if advice.modelOpinions?? && (advice.modelOpinions?size > 1)>
-        <h3 class="h6">Что предлагают обученные модели</h3>
-        <ul><#list advice.modelOpinions as opinion><li>${opinion.model} (${opinion.version}): ${opinion.action}. ${opinion.rationale}</li></#list></ul>
-        <p>Модели обучались на общих данных и могут ошибаться вместе. Это варианты для сравнения, не автоматическое решение.</p>
-    </#if>
     <p><#if historical??>Сохранённый совет: значения не обновлялись после записи. </#if>Показатели условны: сравнивается следующий производственный цикл, а не результат симуляции покупателей. После изменения рынка или параметров запросите новые советы.</p>
     <div class="row">
     <#list advice.recommendations as card>
         <div class="col-lg-4 mb-3"><div class="card h-100"><div class="card-body">
             <h3 class="h5">${card.name}</h3>
-            <p><#if card.source == 'MODEL'>Оценка: ${card.modelName} (${card.modelVersion})<#else>Оценка по правилам</#if></p>
+            <p>Оценка по правилам</p>
             <p>${card.reason}</p>
             <p>Партия: ${card.productCount}, мощность: ${card.capacity}/день; цикл: ${card.cycleDays} дн.<br>
                 Цена: ${card.price}; качество: ${card.quality}; ассортимент: ${card.assortment}.<br>
@@ -47,11 +36,9 @@
                 новый оборотный кредит: ${card.credit}; остаток после затрат: ${card.remaining}; ориентир резерва: ${card.reserve}</#if>.</p>
             <p>Риск: <strong>${card.riskLevel}</strong>. ${card.risk}</p>
             <p>${card.assumption}</p>
-            <#if card.modelTypicalSales??><p>Прогноз наблюдаемых продаж за следующий цикл (низкий / типичный / высокий):
-                ${card.modelLowSales} / ${card.modelTypicalSales} / ${card.modelHighSales}. Диапазон оценён на отложенных партиях; изменение цены или рекламы может дать другой результат.</p></#if>
             <#if card.lowSales??><p>Наблюдений: ${card.observations}; низкие / обычные / высокие продажи в сутки:
                 ${card.lowSales} / ${card.normalSales} / ${card.highSales}. Это не прогноз спроса при новых условиях.</p>
-            <#elseif !card.modelTypicalSales??><p>Наблюдений: ${card.observations}; недостаточно истории для числовой оценки по правилам.</p></#if>
+            <#else><p>Наблюдений: ${card.observations}; недостаточно истории для числовой оценки по правилам.</p></#if>
             <#if card.lowCash??><p>Условные деньги к концу цикла после известной оценки платежей и налога:
                 ${card.lowCash} / ${card.normalCash} / ${card.highCash}. Новые долги и неизвестные расходы не учтены.</p></#if>
             <#if card.key != 'PERSONAL:null'>

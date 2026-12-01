@@ -13,8 +13,6 @@ import ru.itis.diploma.game.dto.StrategySnapshot;
 import ru.itis.diploma.game.model.Manufacturer;
 import ru.itis.diploma.game.model.ProductionParameters;
 
-import java.util.List;
-
 /**
  * Преобразует предложенный ботом план в историю конкретной экспериментальной серии.
  * Бот знает только прошлый снимок и политику, а принадлежность серии, хранение
@@ -56,12 +54,11 @@ public class ExperimentDecisionJournal {
      * @param snapshot снимок состояния до принятия решения
      * @param decision предложение политики
      * @param outcome результат проверки предложения
-     * @param modelVersion версия модели, закреплённая за серией
      * @return сохранённая запись журнала
      * @throws IllegalStateException если решение не удалось сериализовать
      */
     public BotDecisionLog logDecision(ExperimentRun run, Manufacturer player, StrategySnapshot snapshot,
-                                       BotDecision decision, String outcome, String modelVersion) {
+                                        BotDecision decision, String outcome) {
         try {
             var log = new BotDecisionLog();
             log.setRun(run);
@@ -69,17 +66,11 @@ public class ExperimentDecisionJournal {
             log.setDecisionDay(snapshot.day());
             String policy = player.getSelectedStrategy();
             log.setPolicy(policy);
-            log.setModelVersion(modelVersion);
             log.setOutcome(outcome);
-            log.setUsedModel(false);
-            log.setFallback(false);
-            log.setRecommendationSource(policy);
             String snapshotJson = mapper.writeValueAsString(snapshot);
             String actionJson = mapper.writeValueAsString(decision.action());
-            String candidatesJson = mapper.writeValueAsString(List.of());
             log.setSnapshotJson(snapshotJson);
             log.setProposedActionJson(actionJson);
-            log.setCandidatesJson(candidatesJson);
             return logs.save(log);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Не удалось сохранить решение бота", e);

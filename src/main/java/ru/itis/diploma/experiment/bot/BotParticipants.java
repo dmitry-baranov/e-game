@@ -101,13 +101,11 @@ public class BotParticipants {
             players.put(accountId, participant);
         }
 
-        boolean collectTraining = "COLLECT".equals(mode);
         for (int i = 0; i < ids.size(); i++) {
             Long accountId = ids.get(i);
             Manufacturer player = players.get(accountId);
             String policy = assignedPolicies.get(i);
             player.setSelectedStrategy(policy);
-            player.setAllowStrategyTraining(collectTraining);
         }
         return game;
     }

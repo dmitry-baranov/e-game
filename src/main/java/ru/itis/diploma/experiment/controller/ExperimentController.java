@@ -172,10 +172,10 @@ public class ExperimentController {
         }
         List<Run> recentRuns = jdbc.query("""
             SELECT id, number, status, seed::text AS seed, market, bots, horizon, completed_days,
-                   cycles, best_result, error, model_decisions, model_fallbacks, attempts, stock_skips, credit_skips
+                   cycles, best_result, error, attempts, stock_skips, credit_skips
             FROM experiment_run WHERE series_id=? ORDER BY number DESC LIMIT 30
             """, runRow(), id);
-        return new Status(series.getStatus(), series.getConfigJson(), series.getModelVersion(),
+        return new Status(series.getStatus(), series.getConfigJson(),
             series.getGeneratorVersion(), series.getPolicyVersion(),
             completed,
             ((Number) counts.get("active")).longValue(), ((Number) counts.get("errors")).longValue(),
@@ -190,7 +190,7 @@ public class ExperimentController {
             return new Run(rs.getLong("id"), rs.getInt("number"), rs.getString("status"),
                 rs.getString("seed"), rs.getString("market"), rs.getInt("bots"), rs.getInt("horizon"),
                 rs.getInt("completed_days"), rs.getInt("cycles"), bestResult, rs.getString("error"),
-                rs.getInt("model_decisions"), rs.getInt("model_fallbacks"), rs.getInt("attempts"),
+                rs.getInt("attempts"),
                 rs.getInt("stock_skips"), rs.getInt("credit_skips"));
         };
     }
@@ -208,34 +208,6 @@ public class ExperimentController {
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             return 0;
         }
-    }
-
-    /**
-     * Возвращает текущее состояние обучения в формате JSON.
-     *
-     * @return отчёт подсистемы обучения
-     */
-    @GetMapping("/training-report") @ResponseBody
-    public com.fasterxml.jackson.databind.JsonNode trainingReport() {
-        return manager.trainingReport();
-    }
-
-    /**
-     * Запускает обучение по общей накопленной COLLECT-выборке после проверки,
-     * что выбранная серия относится к режиму сбора данных.
-     *
-     * @param id идентификатор серии
-     * @param redirect атрибуты перенаправления для сообщения об ошибке
-     * @return перенаправление на страницу состояния серии
-     */
-    @PostMapping("/{id}/train")
-    public String train(@PathVariable Long id, org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
-        try {
-            manager.train(id);
-        } catch (IllegalArgumentException e) {
-            redirect.addAttribute("error", e.getMessage());
-        }
-        return "redirect:/admin/bot-experiments/" + id;
     }
 
     /**
@@ -270,9 +242,9 @@ public class ExperimentController {
                           String baseCost, int purchaseLimit, String dailyBudget, String policies) {}
     public record SeriesItem(long id, String status, String mode) {}
     public record Run(long id, int number, String status, String seed, String market, int bots, int horizon,
-                      int days, int cycles, String bestResult, String error, int modelDecisions, int modelFallbacks,
+                      int days, int cycles, String bestResult, String error,
                       int attempts, int stockSkips, int creditSkips) {}
-    public record Status(String state, String config, String modelVersion, String generatorVersion, String policyVersion,
+    public record Status(String state, String config, String generatorVersion, String policyVersion,
                          long completed, long active, long errors, long queued, long incomplete,
                          long processedDays, Long etaSeconds, List<Run> runs) {}
 }
