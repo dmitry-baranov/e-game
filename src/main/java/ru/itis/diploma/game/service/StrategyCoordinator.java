@@ -11,7 +11,6 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Comparator;
 
 @Service
 @RequiredArgsConstructor
@@ -19,7 +18,6 @@ public class StrategyCoordinator {
     private final StrategyMarketAgent marketAgent;
     private final StrategyProductionAgent productionAgent;
     private final StrategyFinancialAgent financialAgent;
-    private final StrategyPredictor predictor;
 
     public StrategyAdvice recommend(StrategySnapshot snapshot, StrategyPlan personal) {
         var evidence = marketAgent.inspect(snapshot);
@@ -69,78 +67,8 @@ public class StrategyCoordinator {
                     "Дополнительные затраты без гарантии спроса.", evidence));
             }
         }
-        List<StrategyAdvice.Card> available = cards.stream().filter(c -> c != null).limit(3).toList();
-        List<StrategyAdvice.Card> candidates = available;
-        var predicted = predictor.predict(snapshot, candidates);
-        predicted.ifPresent(predictions -> {
-            for (int i = 0; i < candidates.size(); i++) {
-                var estimate = predictions.estimates().get(i);
-                if (estimate == null) continue;
-                var card = candidates.get(i);
-                int supply = snapshot.stock() + card.getProductCount();
-                if (estimate.low() < 0 || estimate.low() > estimate.typical() ||
-                    estimate.typical() > estimate.high() || estimate.high() > supply) continue;
-                card.setSource("MODEL");
-                card.setModelName(predictions.name());
-                card.setModelVersion(predictions.version());
-                card.setModelLowSales(estimate.low());
-                card.setModelTypicalSales(estimate.typical());
-                card.setModelHighSales(estimate.high());
-                card.setAssumption(card.getAssumption() + " Прогноз модели относится к завершению следующего цикла; " +
-                    "оценки для ещё не выбранного плана не подтверждены фактическими продажами.");
-                financialAgent.modelCash(snapshot, card);
-            }
-            if (candidates.stream().allMatch(c -> "MODEL".equals(c.getSource()) && c.getLowCash() != null)) {
-                List<StrategyAdvice.ModelOpinion> opinions = new ArrayList<>();
-                var champion = candidates.stream().max(Comparator.comparing(StrategyAdvice.Card::getLowCash)).orElseThrow();
-                opinions.add(opinion(predictions.name(), predictions.version(), champion.getName(),
-                    "Выбран по осторожной оценке денег после расходов и известных платежей."));
-                if (predictions.comparisons() != null) for (var comparison : predictions.comparisons()) {
-                    if (comparison.estimates() == null || comparison.estimates().size() != candidates.size()) continue;
-                    int bestIndex = -1;
-                    BigDecimal bestCash = null;
-                    for (int i = 0; i < candidates.size(); i++) {
-                        var estimate = comparison.estimates().get(i);
-                        var card = candidates.get(i);
-                        if (estimate == null || estimate.low() < 0 || estimate.high() > snapshot.stock() + card.getProductCount() ||
-                            estimate.low() > estimate.typical() || estimate.typical() > estimate.high() ||
-                            card.getCredit().signum() > 0) { bestIndex = -1; break; }
-                        BigDecimal cash = financialAgent.cashForModelUnits(snapshot, card, estimate.low());
-                        if (bestCash == null || cash.compareTo(bestCash) > 0) {
-                            bestCash = cash;
-                            bestIndex = i;
-                        }
-                    }
-                    if (bestIndex >= 0) opinions.add(opinion(comparison.name(), comparison.version(),
-                        candidates.get(bestIndex).getName(),
-                        bestIndex == candidates.indexOf(champion) ? "Совпадает с действующей моделью." :
-                            "Другой прогноз продаж приводит к иному осторожному выбору."));
-                }
-                result.setModelOpinions(opinions);
-            }
-        });
-        if (snapshot.opened() && available.size() > 1 &&
-            available.stream().anyMatch(c -> !"MODEL".equals(c.getSource()) || c.getLowCash() == null)) {
-            if (predicted.isEmpty()) result.setModelFallbackReason("PREDICTOR_UNAVAILABLE_OR_INVALID");
-            else if (predicted.get().reasons() != null &&
-                predicted.get().reasons().contains("OUTSIDE_TRAIN_RANGE"))
-                result.setModelFallbackReason("OUTSIDE_TRAIN_RANGE");
-            else result.setModelFallbackReason("INCOMPLETE_MODEL_ESTIMATES");
-        }
-        // Rank only comparable, validated estimates. If unavailable, retain the existing rule order.
-        if (available.size() > 1 && available.stream().allMatch(c -> "MODEL".equals(c.getSource()) && c.getLowCash() != null) &&
-            personal == null) {
-            available = available.stream().sorted((a, b) -> b.getLowCash().compareTo(a.getLowCash())).toList();
-        }
-        result.setRecommendations(available);
+        result.setRecommendations(cards.stream().filter(c -> c != null).limit(3).toList());
         return result;
-    }
-
-    private StrategyAdvice.ModelOpinion opinion(String model, String version, String action, String rationale) {
-        var opinion = new StrategyAdvice.ModelOpinion();
-        opinion.setModel(model); opinion.setVersion(version);
-        opinion.setAction(action); opinion.setRationale(rationale);
-        return opinion;
     }
 
     private StrategyAdvice.Card start(StrategySnapshot s, String key, String name, int count, int capacity,

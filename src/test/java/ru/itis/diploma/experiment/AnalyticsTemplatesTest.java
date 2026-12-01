@@ -49,21 +49,10 @@ class AnalyticsTemplatesTest {
         var series = new ExperimentSeries();
         series.setId(1L);
         assertTrue(render("bot_analytics_series", Map.of("title", "Серия", "group", series,
-            "coverage", Map.of("coverage", Map.of("episodes", 0, "complete_cycles", 0,
-                "incomplete_cycles", 0, "duplicate_days", 0, "zero_sales_cycles", 0), "policies", List.of()),
-            "games", List.of(), "training", List.of(), "page", 0, "hasNext", false,
-            "count", 0, "statusFilter", "", "marketFilter", "")).contains("полных циклов без дублей: 0"));
-        assertTrue(render("bot_analytics_training", Map.of("runs", List.of())).contains("История запусков"));
-        assertTrue(render("bot_analytics_training_run", Map.of("report", Map.of(
-            "training_run_id", "run", "status", "insufficient_data", "created_at", "now"),
-            "backUrl", "/admin/bot-analytics/training", "backLabel", "К истории обучения"))
-            .contains("нет данных"));
-        assertTrue(render("bot_analytics_evaluation", Map.of("title", "Оценка", "group", series,
-            "trainingId", List.of(), "report", Map.of("pairs", List.of(), "allPairs", List.of(),
-                "averagePairedAdvantage", "нет данных", "medianPairedAdvantage", "нет данных",
-                "modelWinShare", "нет данных", "meanBootstrap95", "нет данных",
-                "fallbackReasons", List.of())))
-            .contains("нет данных"));
+            "coverage", Map.of("coverage", Map.of("total_cycles", 0, "complete_cycles", 0,
+                "incomplete_cycles", 0, "zero_sales_cycles", 0), "policies", List.of()),
+            "games", List.of(), "page", 0, "hasNext", false,
+            "count", 0, "statusFilter", "", "marketFilter", "")).contains("Производственные циклы"));
         assertTrue(render("game_analysis", Map.ofEntries(
             Map.entry("game", Map.of("id", 1, "name", "Моя игра", "current_day", 45)),
             Map.entry("own", Map.of("balance", 2)), Map.entry("ranking", List.of()),
@@ -89,13 +78,13 @@ class AnalyticsTemplatesTest {
             Map.entry("ads", List.of()), Map.entry("investmentPayments", List.of()),
             Map.entry("businessPayments", List.of()), Map.entry("taxes", List.of()),
             Map.entry("trades", List.of()), Map.entry("decisions", List.of()),
-            Map.entry("episodes", List.of()), Map.entry("bot", 42L),
-            Map.entry("backUrl", "/admin/bot-analytics/evaluations/1"),
-            Map.entry("backLabel", "К парной оценке"),
+             Map.entry("bot", 42L),
+             Map.entry("backUrl", "/admin/bot-experiments/1"),
+             Map.entry("backLabel", "К управлению серией"),
             Map.entry("seriesUrl", "/admin/bot-analytics/series/1"),
-            Map.entry("botSelectionUrl", "/admin/bot-analytics/runs/2?from=evaluation")));
+             Map.entry("botSelectionUrl", "/admin/bot-analytics/runs/2?from=status")));
         assertTrue(html.contains("9223372036854775807"));
         assertTrue(html.contains("&lt;script&gt;"));
-        assertTrue(html.contains("href=\"/admin/bot-analytics/evaluations/1\""));
+         assertTrue(html.contains("href=\"/admin/bot-experiments/1\""));
     }
 }

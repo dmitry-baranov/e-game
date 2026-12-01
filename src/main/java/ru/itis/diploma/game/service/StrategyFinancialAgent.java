@@ -9,29 +9,6 @@ import java.math.RoundingMode;
 
 @Component
 public class StrategyFinancialAgent {
-    /** Recompute cash for model's cycle totals; costs and due payments stay deterministic. */
-    public void modelCash(StrategySnapshot snapshot, StrategyAdvice.Card card) {
-        if (card.getCredit().signum() > 0 || card.getRemaining() == null) return;
-        BigDecimal due = snapshot.payments().stream()
-            .filter(p -> p.day() <= snapshot.day() + card.getCycleDays())
-            .map(StrategySnapshot.Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        card.setLowCash(modelCashAt(snapshot, card, due, card.getModelLowSales()));
-        card.setNormalCash(modelCashAt(snapshot, card, due, card.getModelTypicalSales()));
-        card.setHighCash(modelCashAt(snapshot, card, due, card.getModelHighSales()));
-    }
-
-    private BigDecimal modelCashAt(StrategySnapshot snapshot, StrategyAdvice.Card card, BigDecimal due, int units) {
-        BigDecimal net = card.getPrice().multiply(BigDecimal.valueOf(units))
-            .multiply(BigDecimal.ONE.subtract(snapshot.taxRate().divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP)));
-        return card.getRemaining().subtract(due).add(net).setScale(2, RoundingMode.HALF_UP);
-    }
-
-    public BigDecimal cashForModelUnits(StrategySnapshot snapshot, StrategyAdvice.Card card, int units) {
-        BigDecimal due = snapshot.payments().stream()
-            .filter(p -> p.day() <= snapshot.day() + card.getCycleDays())
-            .map(StrategySnapshot.Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return modelCashAt(snapshot, card, due, units);
-    }
     public boolean evaluate(StrategySnapshot snapshot, StrategyAdvice.Card card, StrategyMarketAgent.Evidence market) {
         if (!snapshot.opened()) {
             card.setCredit(card.getCosts());

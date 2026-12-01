@@ -1,6 +1,6 @@
 <#ftl auto_esc=false>
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title?html}</title><link rel="stylesheet" href="/css/bot-experiments.css"></head><body>
-<nav aria-label="Эксперименты"><a href="/profile">Профиль</a><a href="/admin/bot-analytics" aria-current="page">Обзор серий</a><a href="/admin/bot-experiments">Создать серию</a><a href="/admin/bot-analytics/training">Обучение моделей</a></nav>
+<nav aria-label="Эксперименты"><a href="/profile">Профиль</a><a href="/admin/bot-analytics" aria-current="page">Обзор серий</a><a href="/admin/bot-experiments">Создать серию</a></nav>
 <h1>Обзор серий</h1><p>Выберите серию, чтобы наблюдать за играми или изучить результаты. <code>INCOMPLETE</code> означает, что критерий полноты не выполнен; <code>ERROR</code> — техническая ошибка.</p>
 <form method="get"><label>Состояние<select name="status"><#list ['', 'RUNNING', 'PAUSED', 'DONE', 'EXHAUSTED', 'STOPPED'] as s><option value="${s}" <#if (statusFilter!'') == s>selected</#if>>${(s!'')?has_content?then(s, 'Все')}</option></#list></select></label><label>Режим<select name="mode"><#list ['', 'COLLECT', 'EVALUATE'] as m><option value="${m}" <#if (modeFilter!'') == m>selected</#if>>${m?has_content?then(m, 'Все')}</option></#list></select></label><button type="submit">Показать</button><a href="/admin/bot-analytics">Сбросить</a></form>
 <p>Найдено серий: ${(count!series?size)?c}. Страница ${(page!0)+1}.</p>

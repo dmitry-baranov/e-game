@@ -26,7 +26,7 @@ public class BotAnalyticsReadRepository {
     public List<Map<String, Object>> series(String status, String mode, int offset) {
         return jdbc.queryForList("""
             SELECT es.id, es.status, es.mode, es.created_at, es.generator_version, es.policy_version,
-                   es.model_version, (es.config_json::jsonb->>'target')::int AS target,
+                   (es.config_json::jsonb->>'target')::int AS target,
                    count(r.id) AS started,
                    count(r.id) FILTER (WHERE r.status='COMPLETED') AS completed,
                    count(r.id) FILTER (WHERE r.status='INCOMPLETE') AS incomplete,
@@ -71,20 +71,6 @@ public class BotAnalyticsReadRepository {
     }
 
     /**
-     * Находит отчёты запусков обучения, использовавших указанную серию.
-     *
-     * @param seriesId идентификатор серии
-     * @return не более тридцати последних отчётов обучения
-     */
-    public List<Map<String, Object>> trainingReports(long seriesId) {
-        return jdbc.queryForList("""
-            SELECT training_run_id::text AS id, status, created_at, report->>'champion' AS champion
-            FROM training_run_report WHERE report->'series_ids' @> jsonb_build_array(cast(? AS text))
-            ORDER BY created_at DESC LIMIT 30
-            """, Long.toString(seriesId));
-    }
-
-    /**
      * Возвращает страницу попыток серии с необязательной фильтрацией.
      *
      * @param seriesId идентификатор серии
@@ -96,7 +82,7 @@ public class BotAnalyticsReadRepository {
     public List<Map<String, Object>> runs(long seriesId, String status, String market, int offset) {
         return jdbc.queryForList("""
             SELECT id, number, seed::text AS seed, status, market, bots, horizon, completed_days,
-                   cycles, attempts, stock_skips, credit_skips, model_decisions, model_fallbacks, best_result
+                   cycles, attempts, stock_skips, credit_skips, best_result
             FROM experiment_run WHERE series_id=? AND (?='' OR status=?) AND (?='' OR market=?)
             ORDER BY number LIMIT 50 OFFSET ?
             """, seriesId, status, status, market, market, offset);
@@ -249,50 +235,9 @@ public class BotAnalyticsReadRepository {
      */
     public List<Map<String, Object>> decisions(long runId, long manufacturerId) {
         return jdbc.queryForList("""
-            SELECT decision_day, policy, model_version, outcome, used_model, fallback, fallback_reason,
-                   recommendation_source, snapshot_json, proposed_action_json, candidates_json
+            SELECT decision_day, policy, outcome, snapshot_json, proposed_action_json
             FROM bot_decision_log WHERE run_id=? AND manufacturer_id=? ORDER BY decision_day,id
             """, runId, manufacturerId);
-    }
-
-    /**
-     * Загружает учебные эпизоды производителя и связанные наблюдения циклов.
-     *
-     * @param manufacturerId идентификатор производителя
-     * @return эпизоды с числом наблюдаемых дней и объёмом продаж
-     */
-    public List<Map<String, Object>> episodes(long manufacturerId) {
-        return jdbc.queryForList("""
-            SELECT e.decision_day, e.cycle_days, e.snapshot_json, e.action_json,
-                   coalesce(o.observed_days,0) AS observed_days, 0::bigint AS duplicate_days,
-                   o.products_sold AS sold
-            FROM strategy_training_episode e
-            LEFT JOIN cycle_observation o ON o.production_parameters_id=e.cycle_id OR
-                 (e.cycle_id IS NULL AND o.manufacturer_id=e.manufacturer_id AND o.start_date=e.decision_day)
-            WHERE e.manufacturer_id=? ORDER BY e.decision_day,e.id
-            """, manufacturerId);
-    }
-
-    /**
-     * Находит первый успешный запуск обучения для версии модели.
-     *
-     * @param modelVersion версия модели
-     * @return список, содержащий идентификатор запуска, либо пустой список
-     */
-    public List<Map<String, Object>> trainingModel(String modelVersion) {
-        return jdbc.queryForList("""
-            SELECT training_run_id::text AS id FROM training_run_report
-            WHERE report->>'version'=? AND status='trained' ORDER BY created_at LIMIT 1
-            """, modelVersion);
-    }
-
-    /**
-     * Проверяет наличие таблицы отчётов обучения в текущей базе данных.
-     *
-     * @return {@code true}, если таблица отчётов существует
-     */
-    public boolean hasTrainingReports() {
-        return jdbc.queryForObject("SELECT to_regclass('public.training_run_report')::text", String.class) != null;
     }
 
     /**
@@ -319,38 +264,35 @@ public class BotAnalyticsReadRepository {
     }
 
     /**
-     * Рассчитывает полноту учебных эпизодов завершённых игр серии.
+     * Рассчитывает полноту наблюдений производственных циклов завершённых игр серии.
      *
      * @param seriesId идентификатор серии
      * @return счётчики полных, неполных и не давших продаж циклов
      */
     public Coverage coverage(long seriesId) {
         return jdbc.queryForObject("""
-            SELECT count(e.id) AS episodes,
-                   count(e.id) FILTER (WHERE o.complete) AS complete_cycles,
-                   count(e.id) FILTER (WHERE o.id IS NULL OR NOT o.complete) AS incomplete_cycles,
-                   0::bigint AS duplicate_days,
-                   count(e.id) FILTER (WHERE o.complete AND o.products_sold=0) AS zero_sales_cycles
-            FROM strategy_training_episode e
-            JOIN manufacturer m ON m.id=e.manufacturer_id
+            SELECT count(p.id) AS total_cycles,
+                   count(p.id) FILTER (WHERE o.complete) AS complete_cycles,
+                   count(p.id) FILTER (WHERE o.id IS NULL OR NOT o.complete) AS incomplete_cycles,
+                   count(p.id) FILTER (WHERE o.complete AND o.products_sold=0) AS zero_sales_cycles
+            FROM production_parameters p
+            JOIN manufacturer m ON m.id=p.manufacturer_id
             JOIN experiment_run r ON r.game_id=m.game_id
-            LEFT JOIN cycle_observation o ON o.production_parameters_id=e.cycle_id OR
-                 (e.cycle_id IS NULL AND o.manufacturer_id=e.manufacturer_id AND o.start_date=e.decision_day)
+            LEFT JOIN cycle_observation o ON o.production_parameters_id=p.id
             WHERE r.series_id=? AND r.status='COMPLETED'
-            """, (rs, row) -> new Coverage(rs.getLong("episodes"), rs.getLong("complete_cycles"),
-            rs.getLong("incomplete_cycles"), rs.getLong("duplicate_days"), rs.getLong("zero_sales_cycles")), seriesId);
+            """, (rs, row) -> new Coverage(rs.getLong("total_cycles"), rs.getLong("complete_cycles"),
+             rs.getLong("incomplete_cycles"), rs.getLong("zero_sales_cycles")), seriesId);
     }
 
-    public record Coverage(long episodes, long completeCycles, long incompleteCycles,
-                           long duplicateDays, long zeroSalesCycles) {
+    public record Coverage(long totalCycles, long completeCycles, long incompleteCycles, long zeroSalesCycles) {
         /**
          * Преобразует счётчики покрытия в модель с именами полей шаблона.
          *
          * @return неизменяемое отображение показателей покрытия
          */
         public Map<String, Object> templateModel() {
-            return Map.of("episodes", episodes, "complete_cycles", completeCycles,
-                "incomplete_cycles", incompleteCycles, "duplicate_days", duplicateDays,
+            return Map.of("total_cycles", totalCycles, "complete_cycles", completeCycles,
+                "incomplete_cycles", incompleteCycles,
                 "zero_sales_cycles", zeroSalesCycles);
         }
     }

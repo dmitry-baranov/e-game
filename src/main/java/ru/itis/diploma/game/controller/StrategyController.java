@@ -98,10 +98,4 @@ public class StrategyController {
         return "redirect:/game/" + gameId + "/strategies";
     }
 
-    @PostMapping("/training-preference")
-    public String training(@PathVariable Long gameId, @RequestParam(defaultValue = "false") boolean enabled,
-                           @AuthenticationPrincipal AccountUserDetails user) {
-        service.trainingPreference(gameId, account(user), enabled);
-        return "redirect:/game/" + gameId + "/strategies";
-    }
 }

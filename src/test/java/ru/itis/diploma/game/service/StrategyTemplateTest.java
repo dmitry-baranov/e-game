@@ -35,7 +35,7 @@ class StrategyTemplateTest {
                 "owner", owner, "plans", List.of(), "history", List.of(), "requestKey", "request",
                 "plan", new StrategyPlan()));
             data.put("advice", new StrategyCoordinator(new StrategyMarketAgent(), new StrategyProductionAgent(),
-                new StrategyFinancialAgent(), (s, c) -> java.util.Optional.empty()).recommend(snapshot, null));
+                new StrategyFinancialAgent()).recommend(snapshot, null));
             config.getTemplate("strategies.ftlh").process(data, writer);
             assertTrue(writer.toString().contains("Торговые стратегии"));
             assertTrue(writer.toString().contains("Осторожный старт") || opened);

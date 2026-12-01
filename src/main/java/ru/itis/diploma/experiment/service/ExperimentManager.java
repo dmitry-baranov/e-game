@@ -1,5 +1,6 @@
 package ru.itis.diploma.experiment.service;
 
+import ru.itis.diploma.experiment.bot.BotPolicies;
 import ru.itis.diploma.experiment.config.ExperimentConfig;
 
 import ru.itis.diploma.experiment.model.ExperimentRun;
@@ -18,12 +19,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import com.fasterxml.jackson.databind.JsonNode;
 
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
@@ -49,7 +44,6 @@ public class ExperimentManager {
     private final ObjectMapper mapper;
     @Value("${experiment.enabled:false}") private boolean enabled;
     @Value("${experiment.virtual-threads:true}") private boolean virtualThreads;
-    @Value("${strategy.predictor.url:}") private String predictorUrl;
     private final ScheduledExecutorService dispatcher = Executors.newSingleThreadScheduledExecutor();
     // Keep the global number of games bounded even when workers use virtual threads.
     private final java.util.concurrent.Semaphore gameSlots = new java.util.concurrent.Semaphore(10);
@@ -106,7 +100,7 @@ public class ExperimentManager {
     }
 
     /**
-     * Создаёт серию, сохраняя исходную конфигурацию и версии генератора, политики и модели.
+     * Создаёт серию, сохраняя исходную конфигурацию и версии генератора и политик.
      *
      * @param config конфигурация новой экспериментальной серии
      * @return сохранённая серия
@@ -119,7 +113,7 @@ public class ExperimentManager {
         group.setMode(config.getMode());
         group.setTarget(config.getTarget());
         group.setGeneratorVersion(ExperimentScenarios.VERSION);
-        group.setPolicyVersion("bots-v7");
+        group.setPolicyVersion(BotPolicies.VERSION);
         try {
             String configJson = mapper.writeValueAsString(config);
             group.setConfigJson(configJson);
@@ -196,105 +190,6 @@ public class ExperimentManager {
                 runs.cancelQueuedBySeriesId(id);
                 break;
             default: throw new IllegalArgumentException("Неизвестная операция");
-        }
-    }
-
-    /**
-     * Получает у ML-сервиса сводный отчёт о готовности обучающей выборки.
-     *
-     * @return JSON-отчёт ML-сервиса
-     */
-    public JsonNode trainingReport() {
-        requireEnabled();
-        return mlRequest("/training-report", "GET");
-    }
-
-    /**
-     * Получает у ML-сервиса список запусков обучения.
-     *
-     * @return JSON со списком запусков обучения
-     */
-    public JsonNode trainingRuns() {
-        requireEnabled();
-        return mlRequest("/training-runs", "GET");
-    }
-
-    /**
-     * Получает сведения о конкретном запуске обучения после проверки формата идентификатора.
-     *
-     * @param id UUID запуска обучения в строковом виде
-     * @return JSON с состоянием запуска
-     * @throws org.springframework.web.server.ResponseStatusException если идентификатор имеет неверный формат
-     */
-    public JsonNode trainingRun(String id) {
-        requireEnabled();
-        try {
-            java.util.UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.BAD_REQUEST, "Неверный идентификатор запуска");
-        }
-        return mlRequest("/training-runs/" + id, "GET");
-    }
-
-    /**
-     * Запускает обучение по явному запросу администратора после проверки режима серии
-     * и наличия не менее двенадцати завершённых игр сбора данных.
-     *
-     * @param id идентификатор серии сбора данных
-     * @return JSON-ответ ML-сервиса о запуске обучения
-     * @throws IllegalArgumentException если серия не предназначена для сбора или данных недостаточно
-     */
-    public JsonNode train(Long id) {
-        requireEnabled();
-        var group = get(id);
-        if (!"COLLECT".equals(group.getMode())) {
-            throw new IllegalArgumentException("Для обучения нужно не менее 12 завершённых игр сбора данных");
-        }
-        long completed = runs.countBySeriesModeAndStatus("COLLECT", "COMPLETED");
-        if (completed < 12) {
-            throw new IllegalArgumentException("Для обучения нужно не менее 12 завершённых игр сбора данных");
-        }
-        return mlRequest("/train", "POST");
-    }
-
-    /**
-     * Выполняет служебный GET- или POST-запрос к ML-сервису и разбирает JSON-ответ.
-     * Прерывание потока восстанавливается перед преобразованием ошибки в прикладное исключение.
-     *
-     * @param path путь относительно настроенного адреса ML-сервиса
-     * @param method HTTP-метод; значение {@code POST} отправляет пустой POST, остальные значения дают GET
-     * @return разобранный JSON-ответ
-     * @throws IllegalArgumentException если сервис недоступен или вернул ошибку
-     */
-    private JsonNode mlRequest(String path, String method) {
-        try {
-            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-            URI address = URI.create(predictorUrl + path);
-            HttpRequest.Builder builder = HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(10));
-            HttpRequest request;
-            if ("POST".equals(method)) {
-                request = builder.POST(HttpRequest.BodyPublishers.noBody()).build();
-            } else {
-                request = builder.GET().build();
-            }
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.NOT_FOUND, "Запуск обучения не найден");
-            }
-            if (response.statusCode() >= 400) {
-                throw new IllegalArgumentException("ML-сервис: " + response.body());
-            }
-            return mapper.readTree(response.body());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalArgumentException("ML-сервис недоступен", e);
-        } catch (Exception e) {
-            if (e instanceof IllegalArgumentException) {
-                throw (IllegalArgumentException) e;
-            }
-            throw new IllegalArgumentException("ML-сервис недоступен", e);
         }
     }
 

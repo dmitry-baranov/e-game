@@ -29,7 +29,6 @@ public class ManufacturerServiceImpl implements ManufacturerService {
     private final InvestmentCreditPaymentRepository investmentCreditPaymentRepository;
     private final GameRepository gameRepository;
     private final TradingSessionResultsRepository tradingSessionResultsRepository;
-    private final StrategyTrainingCapture trainingCapture;
     private static final int MONTH = 30;
 
     @Override
@@ -129,7 +128,6 @@ public class ManufacturerServiceImpl implements ManufacturerService {
             initialProductionParameters.getProductionCapacityPerDay() < 1)
             throw new IllegalArgumentException("Некорректная мощность");
         validateAndCalculate(initialProductionParameters, game, initialProductionParameters.getProductionCapacityPerDay());
-        var trainingEpisode = trainingCapture.capture(manufacturer, initialProductionParameters);
         initialProductionParameters.setInvestmentCreditAmount(initialProductionParameters.getCostPrice()
             .multiply(BigDecimal.valueOf(initialProductionParameters.getProductCount()))
             .add(initialProductionParameters.getAdvertisingCost())
@@ -145,7 +143,6 @@ public class ManufacturerServiceImpl implements ManufacturerService {
 
         saveAdvertisement(manufacturer, initialProductionParameters);
         var productionParameters = saveProductParameters(manufacturer, initialProductionParameters);
-        trainingCapture.linkCycle(trainingEpisode, productionParameters);
         productionParameters.setBusinessCreditAmount(BigDecimal.ZERO);
         var payment = InvestmentCreditPayment.builder()
             .date(game.getCurrentDay())
@@ -177,13 +174,11 @@ public class ManufacturerServiceImpl implements ManufacturerService {
             manufacturer.getBalance().add(newProductionParameters.getBusinessCreditAmount())
                 .compareTo(newProductionParameters.getProductionCosts()) < 0)
             throw new IllegalArgumentException("Недостаточно средств для производства");
-        var trainingEpisode = trainingCapture.capture(manufacturer, newProductionParameters);
         manufacturer.setBalance(manufacturer.getBalance()
             .add(newProductionParameters.getBusinessCreditAmount().subtract(newProductionParameters.getProductionCosts())));
         manufacturerRepository.save(manufacturer);
         saveAdvertisement(manufacturer, newProductionParameters);
         var productionParameters = saveProductParameters(manufacturer, newProductionParameters);
-        trainingCapture.linkCycle(trainingEpisode, productionParameters);
         productionParameters.setInterestRateBusinessCredit(manufacturer.getGame().getInterestRateBusinessCredit());
         productionParameters.setBusinessCreditAmount(newProductionParameters.getBusinessCreditAmount());
         if (productionParameters.getBusinessCreditAmount().compareTo(BigDecimal.ZERO) > 0) {

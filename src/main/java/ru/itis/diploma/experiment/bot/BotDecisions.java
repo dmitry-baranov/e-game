@@ -32,11 +32,12 @@ public class BotDecisions {
      * @param player предприятие, принимающее решение
      * @param view доступный боту снимок состояния
      * @param index устойчивый индекс бота в игре
+     * @param version сохранённая версия политик серии
      * @return решение политики
      */
-    public BotDecision decide(Manufacturer player, StrategySnapshot view, int index) {
+    public BotDecision decide(Manufacturer player, StrategySnapshot view, int index, String version) {
         String policy = player.getSelectedStrategy();
-        return policies.decide(view, policy, index);
+        return policies.decide(view, policy, index, version);
     }
 
     /**

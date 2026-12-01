@@ -91,7 +91,6 @@ class BotParticipantsTest {
             assertEquals(firstPlayer.getAccount().getId(), secondPlayer.getAccount().getId());
             assertNotSame(firstPlayer, secondPlayer);
             assertEquals("CAUTIOUS", secondPlayer.getSelectedStrategy());
-            assertTrue(secondPlayer.getAllowStrategyTraining());
         }
 
         var mixed = participants.create("COLLECT", new String[]{"CAUTIOUS", "PRICE"}, 1, 2, new CreateGameDto());
