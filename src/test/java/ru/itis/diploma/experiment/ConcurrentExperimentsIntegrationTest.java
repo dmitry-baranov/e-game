@@ -102,11 +102,11 @@ class ConcurrentExperimentsIntegrationTest {
             config.setTarget(1);
             config.setMaxAttempts(1);
             config.setParallel(1);
-            config.setMinBots(3);
-            config.setMaxBots(3);
+            config.setMinBots(8);
+            config.setMaxBots(8);
             config.setMinDays(30);
             config.setMaxDays(30);
-            config.setPolicyMix("CAUTIOUS,PRICE,STOCK");
+            config.setPolicyMix(String.join(",", BotPolicies.NAMES));
             var series = manager.create(config);
             assertEquals(BotPolicies.VERSION, series.getPolicyVersion());
             ids.add(series.getId());
@@ -120,9 +120,9 @@ class ConcurrentExperimentsIntegrationTest {
                     var game = games.findById(attempt.getGame().getId()).orElseThrow();
                     assertEquals(GameStatus.FINISHED, game.getStatus());
                     assertEquals(30, attempt.getCompletedDays());
-                    assertEquals(90, statistics.countByManufacturer_Game_Id(game.getId()));
+                    assertEquals(240, statistics.countByManufacturer_Game_Id(game.getId()));
                 }
-                assertEquals(3, attempts.stream().map(ExperimentRun::getMarket).distinct().count());
+                assertEquals(ExperimentScenarios.MARKETS.size(), attempts.stream().map(ExperimentRun::getMarket).distinct().count());
                 return;
             }
             Thread.sleep(100);

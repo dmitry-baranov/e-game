@@ -79,6 +79,24 @@ class CycleObservationServiceTest {
         assertEquals(new BigDecimal("50"), saved.getRevenue());
     }
 
+    @Test
+    void leavesCompletedObservationsImmutable() {
+        var manufacturer = Manufacturer.builder().id(7L).build();
+        var cycle = ProductionParameters.builder().id(11L).manufacturer(manufacturer)
+            .startDate(3).endDate(5).timeToMarket(2).build();
+        var existing = new CycleObservation();
+        existing.setProductionParameters(cycle);
+        existing.setComplete(true);
+        existing.setProductsSold(7);
+        when(productions.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(1L)).thenReturn(List.of(cycle));
+        when(observations.findByManufacturer_Game_Id(1L)).thenReturn(List.of(existing));
+        when(advertisements.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(1L)).thenReturn(List.of());
+        when(statistics.findByManufacturer_Game_IdOrderByTradeDateAscIdAsc(1L)).thenReturn(List.of());
+        service.refresh(1L);
+        assertEquals(7, existing.getProductsSold());
+        verify(observations, never()).saveAll(any());
+    }
+
     @SuppressWarnings("unchecked")
     private CycleObservation captureSaved() {
         ArgumentCaptor<Iterable<CycleObservation>> captor = ArgumentCaptor.forClass(Iterable.class);

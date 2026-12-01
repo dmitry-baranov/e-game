@@ -65,8 +65,8 @@ class BotAnalyticsNavigationIntegrationTest {
         config.setMaxAttempts(1);
         config.setMinDays(30);
         config.setMaxDays(30);
-        config.setMinBots(2);
-        config.setMaxBots(2);
+        config.setMinBots(4);
+        config.setMaxBots(4);
         config.setPolicyMix("CAUTIOUS,PRICE");
         long id = manager.create(config).getId();
         ExperimentRun run = null;
@@ -104,7 +104,7 @@ class BotAnalyticsNavigationIntegrationTest {
         assertEquals("bot_analytics_run", analytics.run(run.getId(), null, null, "series", 0, "",
             run.getMarket(), details));
         assertEquals(run.getMarket(), ((ExperimentRun) details.get("run")).getMarket());
-        assertEquals(2, ((List<?>) details.get("players")).size());
+        assertEquals(4, ((List<?>) details.get("players")).size());
         assertFalse(((List<?>) details.get("days")).isEmpty());
         assertFalse(((List<?>) details.get("cycles")).isEmpty());
         assertFalse(((List<?>) details.get("decisions")).isEmpty());

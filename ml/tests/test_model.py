@@ -42,3 +42,12 @@ def test_seed_split():
     groups=[{r["seed"] for r in x} for x in split_rows(rows)]
     assert all(groups[i].isdisjoint(groups[j]) for i,j in ((0,1),(0,2),(1,2)))
     assert len(set.union(*groups))==20
+
+def test_fifty_participant_game():
+    s,a=sample()
+    s["competitors"]=[{"price":100+i,"quality":.5} for i in range(49)]
+    b=batch(s,a)
+    assert b["comp"].shape==(1,49,8)
+    assert b["cmask"].sum().item()==49
+    with torch.no_grad():
+        assert torch.isfinite(EconoFormer(32).eval()(b)).all()

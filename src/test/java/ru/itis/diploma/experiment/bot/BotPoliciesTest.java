@@ -18,8 +18,8 @@ class BotPoliciesTest {
     private final BotPolicies policies = new BotPolicies();
 
     @Test
-    void onlyThreeUserPoliciesAreSelectable() {
-        assertEquals(List.of("CAUTIOUS", "PRICE", "STOCK"), List.of(BotPolicies.NAMES));
+    void eightUserPoliciesAreSelectable() {
+        assertEquals(List.of("CAUTIOUS", "PRICE", "STOCK", "QUALITY", "ADVERTISING", "ASSORTMENT", "MARGIN", "EXPLORER"), List.of(BotPolicies.NAMES));
         assertEquals(new HashSet<>(List.of(BotPolicies.NAMES)), BotPolicies.DESCRIPTIONS.keySet());
         assertTrue(!BotPolicies.DESCRIPTIONS.containsKey("RULES"));
         assertTrue(!BotPolicies.DESCRIPTIONS.containsKey("EVAL_RULES"));
@@ -152,6 +152,64 @@ class BotPoliciesTest {
         var floor = decide(atFloor, "PRICE");
         assertEquals(new BigDecimal("7.58"), floor.action().getPrice());
         assertEquals(1, floor.reorderPoint());
+    }
+
+    @Test
+    void fiveNewPoliciesUseDistinctEconomicLevers() {
+        var start = new StrategySnapshot(1, 0, false, null, 0, BigDecimal.TEN,
+            BigDecimal.ONE, BigDecimal.TEN, new BigDecimal("5"), BigDecimal.ONE, BigDecimal.ONE,
+            12, null, null, null, null, null, 0, 0, List.of(), List.of(), List.of(), null);
+        assertEquals(new BigDecimal("0.85"), decide(start, "QUALITY").action().getQualityIndex());
+        assertTrue(decide(start, "ADVERTISING").action().getAdvertisingIntensityIndex() > 0);
+        assertEquals(6, decide(start, "ASSORTMENT").action().getAssortment());
+        var margin = decide(start, "MARGIN").action();
+        assertTrue(margin.getPrice().compareTo(margin.getQualityIndex().multiply(BigDecimal.TEN).multiply(BigDecimal.TWO)) > 0);
+        var explorer = new HashSet<String>();
+        for (int i = 0; i < 50; i++) {
+            var plan = policies.decide(start, "EXPLORER", i, BotPolicies.VERSION).action();
+            assertEquals(plan, policies.decide(start, "EXPLORER", i, BotPolicies.VERSION).action());
+            explorer.add(plan.toString());
+            assertValidPlan(plan, 10 + i % 5);
+        }
+        assertTrue(explorer.size() > 20);
+        assertThrows(IllegalArgumentException.class, () -> policies.decide(start, "QUALITY", 0, "bots-v8"));
+    }
+
+    @Test
+    void allPoliciesProduceValidPlansUnderLongGameConditions() {
+        for (String name : BotPolicies.NAMES) {
+            for (String cash : List.of("0", "1", "100", "1000")) {
+                for (int stock : List.of(0, 5, 100)) {
+                    for (int sold : List.of(0, 2, 10)) {
+                        var snapshot = view(stock, cash,
+                            List.of(new StrategySnapshot.Sale(10, sold, 10, stock)),
+                            List.of(competitor("12", "0.6")), List.of());
+                        var decision = decide(snapshot, name);
+                        assertValidPlan(decision.action(), 10);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void legacyV8KeepsAdaptiveStockRules() {
+        var snapshot = view(14, "100", List.of(new StrategySnapshot.Sale(9, 6, 0, 4)),
+            List.of(), List.of());
+        var old = policies.decide(snapshot, "STOCK", 0, "bots-v8");
+        assertEquals(24, old.reorderPoint());
+        assertEquals(old.action(), decide(snapshot, "STOCK").action());
+        assertTrue(BotPolicies.isAdaptive("bots-v8"));
+    }
+
+    private void assertValidPlan(ru.itis.diploma.game.dto.CommonProductionParameters plan, int capacity) {
+        assertTrue(plan.getProductCount() >= 1);
+        assertTrue(plan.getPrice().signum() > 0);
+        assertTrue(plan.getQualityIndex().signum() >= 0 && plan.getQualityIndex().compareTo(BigDecimal.ONE) <= 0);
+        assertTrue(plan.getAssortment() >= 1 && plan.getAssortment() <= plan.getProductCount());
+        assertTrue(plan.getAdvertisingIntensityIndex() >= 0 && plan.getAdvertisingIntensityIndex() <= 7);
+        assertTrue(plan.getAdvertisingDays() >= 0 && plan.getAdvertisingDays() <= (plan.getProductCount()+capacity-1)/capacity);
+        assertEquals(plan.getAdvertisingIntensityIndex()==0, plan.getAdvertisingDays()==0);
     }
 
     private BotDecision decide(StrategySnapshot view, String policy) {

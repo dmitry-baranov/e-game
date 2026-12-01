@@ -32,7 +32,7 @@ class GameDayReadModelTest {
         when(productions.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(1L))
             .thenReturn(List.of(firstCycle, secondCycle));
         when(advertisements.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(1L)).thenReturn(List.of());
-        when(statistics.findByManufacturer_Game_IdOrderByTradeDateAscIdAsc(1L)).thenReturn(List.of());
+        when(statistics.findByManufacturer_Game_IdAndTradeDateGreaterThanEqualOrderByTradeDateAscIdAsc(1L, 0)).thenReturn(List.of());
         when(investments.findAllByManufacturer_Game_Id(1L)).thenReturn(List.of());
         when(business.findAllByProductionParametersIdInAndNextDateAfter(List.of(101L, 201L), 4)).thenReturn(List.of());
 
@@ -44,7 +44,7 @@ class GameDayReadModelTest {
         verify(manufacturers, times(1)).findGamePlayers(1L);
         verify(productions, times(1)).findByManufacturer_Game_IdOrderByStartDateAscIdAsc(1L);
         verify(advertisements, times(1)).findByManufacturer_Game_IdOrderByStartDateAscIdAsc(1L);
-        verify(statistics, times(1)).findByManufacturer_Game_IdOrderByTradeDateAscIdAsc(1L);
+        verify(statistics, times(1)).findByManufacturer_Game_IdAndTradeDateGreaterThanEqualOrderByTradeDateAscIdAsc(1L, 0);
         verify(investments, times(1)).findAllByManufacturer_Game_Id(1L);
         verify(business, times(1)).findAllByProductionParametersIdInAndNextDateAfter(List.of(101L, 201L), 4);
         verifyNoMoreInteractions(manufacturers, productions, advertisements, statistics, investments, business);

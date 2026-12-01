@@ -14,7 +14,7 @@ class ExperimentScenariosTest {
     @Test
     void scenarioDoesNotDependOnWorkerOrder() {
         var c = new ExperimentConfig();
-        c.setMinBots(10); c.setMaxBots(30); c.setMaxDays(180); c.setTarget(1000); c.setMaxAttempts(1500);
+        c.setMinBots(4); c.setMaxBots(50); c.setMaxDays(200); c.setTarget(1000); c.setMaxAttempts(1500);
         var first = generator.generate(c, 42);
         generator.generate(c, 18);
         var again = generator.generate(c, 42);
@@ -90,11 +90,11 @@ class ExperimentScenariosTest {
         var c = new ExperimentConfig();
         assertEquals(List.of("BUDGET", "COMPETITIVE", "ADVERTISING"), List.of(c.markets()));
         c.setMarketMix("COMPETITIVE");
-        var baseline = generator.generate(c, 1);
+        var baseline = generator.generate(c, 1, "market-v5");
         var standard = baseline.game();
         for (String market : List.of("QUALITY_FOCUS", "LOYALTY", "CREDIT_CRUNCH", "PERISHABLE", "OVERSUPPLY")) {
             c.setMarketMix(market);
-            var scenario = generator.generate(c, 1);
+            var scenario = generator.generate(c, 1, "market-v5");
             var game = scenario.game();
             assertEquals(baseline.seed(), scenario.seed(), market);
             assertEquals(baseline.bots(), scenario.bots(), market);
@@ -132,4 +132,44 @@ class ExperimentScenariosTest {
         assertThrows(IllegalArgumentException.class, c::validateNewSeries);
     }
 
+    @Test
+    void newDefaultsAndBoundsCoverLongGamesAndFiftyBots() {
+        var c = new ExperimentConfig();
+        assertEquals(4, c.getMinBots());
+        assertEquals(50, c.getMaxBots());
+        assertEquals(100, c.getMinDays());
+        assertEquals(200, c.getMaxDays());
+        c.validateNewSeries();
+        var games = java.util.stream.IntStream.rangeClosed(1, 300)
+            .mapToObj(i -> generator.generate(c, i)).toList();
+        assertTrue(games.stream().allMatch(g -> g.bots() >= 4 && g.bots() <= 50
+            && g.horizon() >= 100 && g.horizon() <= 200));
+        assertTrue(games.stream().map(ExperimentScenarios.Scenario::bots).distinct().count() > 30);
+        assertTrue(games.stream().map(ExperimentScenarios.Scenario::horizon).distinct().count() > 60);
+        c.setMinBots(3);
+        assertThrows(IllegalArgumentException.class, c::validateNewSeries);
+        c.setMinBots(4); c.setMaxBots(51);
+        assertThrows(IllegalArgumentException.class, c::validateNewSeries);
+        c.setMaxBots(50); c.setMaxDays(201);
+        assertThrows(IllegalArgumentException.class, c::validateNewSeries);
+    }
+
+    @Test
+    void calibratedMarketScalesByParticipantsAndVariesConditions() {
+        for (String market : ExperimentScenarios.MARKETS) {
+            var small = new ExperimentConfig();
+            small.setMarketMix(market); small.setMinBots(4); small.setMaxBots(4);
+            var large = new ExperimentConfig();
+            large.setMarketMix(market); large.setMinBots(50); large.setMaxBots(50);
+            var a = generator.generate(small, 17);
+            var b = generator.generate(large, 17);
+            assertEquals(a.seed(), b.seed());
+            assertEquals(a.game().getPurchaseLimit() * 50, b.game().getPurchaseLimit() * 4);
+            assertEquals(0, a.game().getDailySpendingLimit().multiply(BigDecimal.valueOf(50))
+                .compareTo(b.game().getDailySpendingLimit().multiply(BigDecimal.valueOf(4))));
+            assertEquals(a.game().getBaseCostPrice(), b.game().getBaseCostPrice());
+            assertEquals(a.game().getAbsoluteQualityProductLife(), b.game().getAbsoluteQualityProductLife());
+            assertTrue(a.game().getPurchaseLimit() > a.bots() * 4);
+        }
+    }
 }
