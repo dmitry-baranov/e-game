@@ -18,10 +18,10 @@ import java.util.Set;
 public class ExperimentConfig {
     private int target = 20;
     private int parallel = 2;
-    private int minBots = 2;
-    private int maxBots = 4;
-    private int minDays = 45;
-    private int maxDays = 90;
+    private int minBots = 4;
+    private int maxBots = 50;
+    private int minDays = 100;
+    private int maxDays = 200;
     private long seed = 42;
     private int maxAttempts = 0;
     private String mode = "COLLECT";
@@ -67,8 +67,8 @@ public class ExperimentConfig {
 
         boolean invalidLimits = target < 1 || target > 10000
             || parallel < 1 || parallel > 10
-            || minBots < 2 || minBots > maxBots || maxBots > 30
-            || minDays < 30 || minDays > maxDays || maxDays > 180
+            || minBots < 2 || minBots > maxBots || maxBots > 50
+            || minDays < 30 || minDays > maxDays || maxDays > 200
             || maxAttempts < target || maxAttempts > 30000;
         boolean invalidMix = policyMix == null || marketMix == null
             || policyMix.length() > 1200 || marketMix.length() > 100;
@@ -95,6 +95,9 @@ public class ExperimentConfig {
     /** Новые серии используют только три основных рынка; сохранённые серии проходят validate(). */
     public void validateNewSeries() {
         validate();
+        if (minBots < 4) {
+            throw new IllegalArgumentException("Для новых серий необходимо от 4 до 50 ботов");
+        }
         for (String market : markets()) {
             if (!ExperimentScenarios.MARKETS.contains(market)) {
                 throw new IllegalArgumentException("Для новых серий доступны только три основных рынка");

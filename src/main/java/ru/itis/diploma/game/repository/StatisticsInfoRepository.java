@@ -10,4 +10,5 @@ public interface StatisticsInfoRepository extends JpaRepository<StatisticsInfo, 
     List<StatisticsInfo> findByManufacturerIdOrderByTradeDateDesc(Long manufacturerId);
     List<StatisticsInfo> findByManufacturerIdOrderByTradeDateDesc(Long manufacturerId, Pageable page);
     List<StatisticsInfo> findByManufacturer_Game_IdOrderByTradeDateAscIdAsc(Long gameId);
+    List<StatisticsInfo> findByManufacturer_Game_IdAndTradeDateGreaterThanEqualOrderByTradeDateAscIdAsc(Long gameId, int fromDay);
 }

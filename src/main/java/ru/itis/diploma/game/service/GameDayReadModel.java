@@ -31,7 +31,8 @@ public class GameDayReadModel {
         if (players.isEmpty()) return Map.of();
         var cycles = productions.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(gameId);
         var ads = advertisements.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(gameId);
-        var daily = statistics.findByManufacturer_Game_IdOrderByTradeDateAscIdAsc(gameId);
+        var daily = statistics.findByManufacturer_Game_IdAndTradeDateGreaterThanEqualOrderByTradeDateAscIdAsc(
+            gameId, Math.max(0, players.getFirst().getGame().getCurrentDay() - 6));
         var credit = investments.findAllByManufacturer_Game_Id(gameId);
         var cycleIds = cycles.stream().map(ProductionParameters::getId).filter(Objects::nonNull).toList();
         var operating = cycleIds.isEmpty() ? List.<BusinessCreditPayment>of() :

@@ -15,7 +15,7 @@ ACTION = ("productCount", "price", "quality", "assortment", "advertisingIntensit
           "advertisingDays", "businessCreditAmount", "horizonDays")
 TARGETS = ("sales", "net_capital_change", "ending_stock", "cash_zero_risk")
 HISTORY = 7  # existing StrategySnapshot contains only seven observed trading days
-MAX_COMP = 29
+MAX_COMP = 49
 # Missing values have their own mask; no future data or IDs used as features.
 def vector(values):
     numbers, missing = [], []

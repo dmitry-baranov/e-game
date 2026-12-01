@@ -9,19 +9,19 @@
 <label>Одновременно <input name="parallel" type="number" min="1" max="10" value="${config.parallel?c}" required></label>
 <label>Лимит попыток (0 = автоматически) <input name="maxAttempts" type="number" min="0" value="${config.maxAttempts?c}" required></label></fieldset>
 <fieldset><legend>Участники и длительность игры</legend>
-<label>Ботов от <input name="minBots" type="number" min="2" max="30" value="${config.minBots?c}" required></label>
-<label>до <input name="maxBots" type="number" min="2" max="30" value="${config.maxBots?c}" required></label><br>
-<label>Дней от <input name="minDays" type="number" min="30" max="180" value="${config.minDays?c}" required></label>
-<label>до <input name="maxDays" type="number" min="30" max="180" value="${config.maxDays?c}" required></label><br>
-<label>Seed <input name="seed" type="number" value="${config.seed?c}" required></label><p class="muted">При тех же настройках и seed сценарии воспроизводятся.</p></fieldset>
+<label>Ботов от <input name="minBots" type="number" min="4" max="50" value="${config.minBots?c}" required></label>
+<label>до <input name="maxBots" type="number" min="4" max="50" value="${config.maxBots?c}" required></label><br>
+<label>Дней от <input name="minDays" type="number" min="30" max="200" value="${config.minDays?c}" required></label>
+<label>до <input name="maxDays" type="number" min="30" max="200" value="${config.maxDays?c}" required></label><br>
+<p class="muted">Основной исследовательский диапазон: 100–200 дней. Более короткий горизонт (от 30) — только для пилотных проверок.</p><label>Seed <input name="seed" type="number" value="${config.seed?c}" required></label><p class="muted">При тех же настройках и seed сценарии воспроизводятся.</p></fieldset>
 <fieldset><legend>Режим</legend><label>Назначение серии <select name="mode"><option value="COLLECT" selected>Сбор данных</option></select></label></fieldset>
 <fieldset><legend>Рынки (можно выбрать несколько)</legend>
 <#list markets!['BUDGET','COMPETITIVE','ADVERTISING'] as m><label><input type="checkbox" class="market-option" value="${m?html}" <#if config.marketMix?split(',')?seq_contains(m)>checked</#if>>${(marketNames!['Бюджетный','Конкурентный','Дорогая реклама'])[m?index]?html} <small>(${m?html})</small></label></#list>
 <input type="hidden" name="marketMix" id="marketMix" value="${config.marketMix?html}"><p class="muted">Выбор влияет на параметры игры, а не на алгоритм покупателя. <a href="#markets">Чем отличаются рынки?</a></p>
 <details id="markets"><summary>Чем отличаются рынки</summary><ul>
-<li>Бюджетный — у покупателя меньше денег на покупки;</li>
-<li>Конкурентный — базовые условия с большим бюджетом;</li>
-<li>Дорогая реклама — рекламироваться дороже, но реклама сильнее влияет на выбор товара.</li>
+<li>Бюджетный — ограничены бюджет и ориентир замещающего спроса;</li>
+<li>Конкурентный — более высокий ориентир замещающего спроса и бюджет;</li>
+<li>Дорогая реклама — выше диапазоны стоимости и веса рекламы; остальные параметры варьируются.</li>
 </ul></details></fieldset><fieldset><legend>Политики ботов</legend>
 <label>Политики ботов (через запятую, по умолчанию все доступные; между играми состав чередуется)<br>
 <textarea name="policyMix" rows="5" maxlength="1200" required>${config.policyMix?html}</textarea></label><br>

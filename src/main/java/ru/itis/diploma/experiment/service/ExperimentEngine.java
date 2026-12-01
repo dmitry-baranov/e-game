@@ -309,12 +309,16 @@ public class ExperimentEngine {
     private void decideAndApplyProduction(ExperimentRun run, ExperimentSeries group, Game game) {
         Long gameId = game.getId();
         List<Manufacturer> players = ordered(gameId);
-        Map<Long, StrategySnapshot> views = gameDayReadModel.snapshotsBeforeDecisions(gameId);
         List<ProductionParameters> cycles = productions.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(gameId);
         Map<Long, ProductionParameters> latest = new HashMap<>();
         for (ProductionParameters cycle : cycles) {
             latest.put(cycle.getManufacturer().getId(), cycle);
         }
+        // Не читаем историю и кредиты в дни без готовых к решению участников.
+        int day = game.getCurrentDay();
+        if (day >= run.getHorizon() - 5 || latest.values().stream()
+            .noneMatch(last -> day >= last.getStartDate() + last.getTimeToMarket() + 1)) return;
+        Map<Long, StrategySnapshot> views = gameDayReadModel.snapshotsBeforeDecisions(gameId);
         List<ProposedDecision> proposed = new ArrayList<>();
         // Сначала собираем все снимки и решения; до этого момента никто не делает ход.
         for (int i = 0; i < players.size(); i++) {
@@ -355,7 +359,7 @@ public class ExperimentEngine {
         var player = choice.player();
         var decision = choice.decision();
         var plan = decision.action();
-        boolean adaptive = BotPolicies.VERSION.equals(group.getPolicyVersion());
+        boolean adaptive = BotPolicies.isAdaptive(group.getPolicyVersion());
         int stock = player.getCurrentProductCount();
         Integer reorderPoint = decision.reorderPoint();
         // Для адаптивной партии остаток уже вычтен из её размера; сравниваем с целью, а не с новой партией.
@@ -367,12 +371,19 @@ public class ExperimentEngine {
             return;
         }
         BigDecimal unitCost = game.getBaseCostPrice().multiply(plan.getQualityIndex());
-        if (adaptive) {
+        if (BotPolicies.VERSION.equals(group.getPolicyVersion())) {
+            double n = (double) plan.getProductCount() / plan.getAssortment();
+            BigDecimal coefficient = n > 1000 ? new BigDecimal("0.7") : n > 100 ? new BigDecimal("0.9") : BigDecimal.ONE;
+            unitCost = unitCost.multiply(coefficient).setScale(2, RoundingMode.HALF_UP);
+        } else if (adaptive) {
             unitCost = unitCost.setScale(2, RoundingMode.HALF_UP);
         }
         BigDecimal productionCost = unitCost.multiply(BigDecimal.valueOf(plan.getProductCount()));
         int advertisingUnits = plan.getAdvertisingIntensityIndex() * plan.getAdvertisingDays();
         BigDecimal advertisingCost = game.getBaseAdvertisementPrice().multiply(BigDecimal.valueOf(advertisingUnits));
+        if (BotPolicies.VERSION.equals(group.getPolicyVersion())) {
+            advertisingCost = advertisingCost.setScale(2, RoundingMode.HALF_UP);
+        }
         BigDecimal totalCost = productionCost.add(advertisingCost);
         BigDecimal shortfall = totalCost.subtract(player.getBalance()).max(BigDecimal.ZERO);
         BigDecimal baseCost = game.getBaseCostPrice();

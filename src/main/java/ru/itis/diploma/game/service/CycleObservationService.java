@@ -39,13 +39,17 @@ public class CycleObservationService {
         var result = new java.util.ArrayList<CycleObservation>();
 
         for (var cycle : cycles) {
+            // Дневные строки завершённого цикла неизменны; не пересчитываем
+            // и не записываем их на каждом последующем дне.
+            var prior = existing.get(cycle.getId());
+            if (prior != null && prior.isComplete()) continue;
             int end = cycle.getEndDate() == null ? cycle.getStartDate() + cycle.getTimeToMarket() : cycle.getEndDate();
             if (cycle.getEndDate() == null) cycle.setEndDate(end);
             var days = new HashMap<Integer, StatisticsInfo>();
             var manufacturerDays = dailyByManufacturer.getOrDefault(cycle.getManufacturer().getId(), Map.of());
-            for (var item : manufacturerDays.values()) {
-                if (item.getTradeDate() > cycle.getStartDate() && item.getTradeDate() <= end)
-                    days.put(item.getTradeDate(), item);
+            for (int date = cycle.getStartDate() + 1; date <= end; date++) {
+                var item = manufacturerDays.get(date);
+                if (item != null) days.put(date, item);
             }
             var observation = existing.getOrDefault(cycle.getId(), new CycleObservation());
             observation.setProductionParameters(cycle);
@@ -72,7 +76,7 @@ public class CycleObservationService {
             observation.setAdvertisingDays(ad == null ? 0 : ad.getEndDate() - ad.getStartDate() + 1);
             result.add(observation);
         }
-        observations.saveAll(result);
+        if (!result.isEmpty()) observations.saveAll(result);
     }
 
     private int value(Integer value) { return value == null ? 0 : value; }

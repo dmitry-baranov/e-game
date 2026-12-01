@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
 
-/** Выбирает одну из трёх политик и рассчитывает предлагаемый ботом план производства. */
+/** Выбирает одну из восьми политик и рассчитывает предлагаемый ботом план производства. */
 @Component
 public class BotPolicies {
-    public static final String VERSION = "bots-v8";
-    public static final String[] NAMES = {"CAUTIOUS", "PRICE", "STOCK"};
+    public static final String VERSION = "bots-v9";
+    public static final String[] NAMES = {"CAUTIOUS", "PRICE", "STOCK", "QUALITY", "ADVERTISING", "ASSORTMENT", "MARGIN", "EXPLORER"};
     public static final Map<String, String> DESCRIPTIONS;
 
     static {
@@ -25,6 +25,11 @@ public class BotPolicies {
         descriptions.put("CAUTIOUS", "Небольшие партии с резервом под ближайшие платежи");
         descriptions.put("PRICE", "Цена по продажам и сопоставимым предложениям");
         descriptions.put("STOCK", "Пополнение склада по недавнему спросу");
+        descriptions.put("QUALITY", "Повышенное качество, адаптация качества к наблюдаемым продажам");
+        descriptions.put("ADVERTISING", "Рекламные кампании с ограничением бюджета и адаптацией интенсивности");
+        descriptions.put("ASSORTMENT", "Широкий ассортимент с поправкой на спрос и размер партии");
+        descriptions.put("MARGIN", "Повышенная маржа, небольшой запас и резерв платежей");
+        descriptions.put("EXPLORER", "Ограниченное детерминированное исследование цены, качества, ассортимента и рекламы");
         DESCRIPTIONS = Collections.unmodifiableMap(descriptions);
     }
 
@@ -39,7 +44,13 @@ public class BotPolicies {
      * @throws IllegalArgumentException если политика не зарегистрирована
      */
     public BotDecision decide(StrategySnapshot snapshot, String policy, int index, String version) {
-        return VERSION.equals(version) ? adaptivePlan(snapshot, policy, index) : legacyPlan(snapshot, policy, index);
+        if (VERSION.equals(version)) {
+            return switch (policy) {
+                case "CAUTIOUS", "PRICE", "STOCK" -> adaptivePlan(snapshot, policy, index);
+                default -> specializedPlan(snapshot, policy, index);
+            };
+        }
+        return "bots-v8".equals(version) ? adaptivePlan(snapshot, policy, index) : legacyPlan(snapshot, policy, index);
     }
 
     private BotDecision adaptivePlan(StrategySnapshot view, String policy, int index) {
@@ -87,6 +98,96 @@ public class BotPolicies {
             count = Math.max(1, affordableCount);
         }
         return new BotDecision(plan(count, quality, price, 2), repriceStock ? null : targetStock, hasBudget);
+    }
+
+    /** v8 и v9 используют reorderPoint, а не сравнение остатка с размером новой партии. */
+    public static boolean isAdaptive(String version) {
+        return VERSION.equals(version) || "bots-v8".equals(version);
+    }
+
+    private BotDecision specializedPlan(StrategySnapshot view, String policy, int index) {
+        int capacity = view.capacity() == null ? 10 + index % 5 : view.capacity();
+        var observed = dailyDemand(view, capacity);
+        double demand = observed.orElse(capacity / 2.0);
+        boolean strong = observed.isPresent() && demand >= capacity * .65;
+        boolean weak = observed.isPresent() && demand < capacity * .35;
+        int coverage = 3, assortment = 2, ads = 0;
+        BigDecimal quality = new BigDecimal("0.60");
+        BigDecimal markup = new BigDecimal("1.80");
+        switch (policy) {
+            case "QUALITY" -> {
+                quality = view.quality() == null ? new BigDecimal("0.85") : view.quality()
+                    .add(strong ? new BigDecimal("0.05") : weak ? new BigDecimal("-0.05") : BigDecimal.ZERO)
+                    .max(new BigDecimal("0.70")).min(new BigDecimal("0.95"));
+                markup = new BigDecimal("2.00");
+            }
+            case "ADVERTISING" -> {
+                coverage = 4;
+                ads = !view.opened() ? 2 : Math.max(1, Math.min(5,
+                    (view.advertisingIntensity() == null ? 2 : view.advertisingIntensity()) + (weak ? 1 : strong ? -1 : 0)));
+            }
+            case "ASSORTMENT" -> {
+                coverage = 4;
+                assortment = !view.opened() ? 6 : Math.max(3, Math.min(10,
+                    (view.assortment() == null ? 6 : view.assortment()) + (weak ? 1 : strong ? -1 : 0)));
+            }
+            case "MARGIN" -> {
+                coverage = 2;
+                markup = weak ? new BigDecimal("1.85") : new BigDecimal("2.35");
+                quality = new BigDecimal("0.65");
+            }
+            case "EXPLORER" -> {
+                // Не используем gameId (зависит от БД) или глобальный Random:
+                // одинаковый видимый снимок и индекс дают одинаковое действие.
+                long seed = 31L * index + 1009L * view.day() + 7919L * view.baseCost().movePointRight(2).longValue();
+                var rng = new java.util.SplittableRandom(seed);
+                coverage = rng.nextInt(2, 6);
+                assortment = rng.nextInt(1, 9);
+                ads = rng.nextInt(0, 5);
+                quality = BigDecimal.valueOf(rng.nextInt(35, 96), 2);
+                markup = BigDecimal.valueOf(rng.nextInt(135, 231), 2);
+            }
+            default -> throw new IllegalArgumentException("Неизвестная политика бота: " + policy);
+        }
+        BigDecimal unitCost = view.baseCost().multiply(quality).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal normal = unitCost.multiply(markup);
+        BigDecimal netShare = BigDecimal.ONE.subtract(view.taxRate().movePointLeft(2));
+        BigDecimal floor = netShare.signum() > 0
+            ? unitCost.multiply(new BigDecimal("1.20")).divide(netShare, 2, RoundingMode.CEILING) : normal;
+        BigDecimal price = normal.setScale(2, RoundingMode.HALF_UP).max(floor).max(new BigDecimal("0.01"));
+        int target = Math.max(1, (int) Math.ceil(demand * coverage));
+        int count = view.opened() ? Math.max(1, target - view.stock()) : capacity * (coverage >= 4 ? 3 : 2);
+        // Маржа и исследование могут менять предложение через минимальную партию,
+        // если продажи слабые; остальные ждут разгрузки склада.
+        boolean reprice = view.opened() && view.stock() >= target && weak
+            && ("MARGIN".equals(policy) || "EXPLORER".equals(policy))
+            && view.price() != null && price.compareTo(view.price()) < 0;
+        if (view.opened()) {
+            BigDecimal cash = view.balance() == null ? BigDecimal.ZERO : view.balance();
+            // Защищаем ближайшие платежи. При подтверждённом сбыте, кроме MARGIN,
+            // разрешаем ограниченный кредит (движок всё равно проверяет лимит).
+            for (var payment : view.payments()) {
+                if (payment.day() <= view.day() + 7 && payment.amount() != null) cash = cash.subtract(payment.amount());
+            }
+            if (strong && !"MARGIN".equals(policy)) {
+                cash = cash.add(unitCost.multiply(BigDecimal.valueOf(capacity / 2)));
+            }
+            cash = cash.max(BigDecimal.ZERO);
+            // Не закладываем рекламные расходы поверх бюджета. При недостатке
+            // средств сперва уменьшаем рекламу, затем партию.
+            int affordable = unitCost.signum() > 0
+                ? cash.divideToIntegralValue(unitCost).min(BigDecimal.valueOf(count)).intValue() : count;
+            if (affordable < 1) return new BotDecision(plan(1, quality, price, 1), target, false);
+            count = affordable;
+            BigDecimal remaining = cash.subtract(unitCost.multiply(BigDecimal.valueOf(count)));
+            int days = Math.min(3, (count + capacity - 1) / capacity);
+            while (ads > 0 && view.baseAdvertising().multiply(BigDecimal.valueOf((long) ads * days))
+                    .compareTo(remaining) > 0) ads--;
+        }
+        var action = plan(count, quality, price, assortment);
+        action.setAdvertisingIntensityIndex(ads);
+        action.setAdvertisingDays(ads == 0 ? 0 : Math.min(3, (count + capacity - 1) / capacity));
+        return new BotDecision(action, !view.opened() || reprice ? null : target, true);
     }
 
     private OptionalDouble dailyDemand(StrategySnapshot view, int capacity) {
@@ -211,7 +312,7 @@ public class BotPolicies {
     }
 
     private CommonProductionParameters plan(int count, BigDecimal quality, BigDecimal price, int assortment) {
-        // Все три политики работают без рекламы; ассортимент не может превышать партию.
+        // Базовый план без рекламы; специализированные политики дополняют его.
         CommonProductionParameters plan = new CommonProductionParameters();
         plan.setProductCount(count);
         plan.setPrice(price);

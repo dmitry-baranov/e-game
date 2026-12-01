@@ -17,7 +17,7 @@ import java.util.SplittableRandom;
  */
 @Component
 public class ExperimentScenarios {
-    public static final String VERSION = "market-v5";
+    public static final String VERSION = "market-v6";
     public static final List<String> MARKETS = List.of("BUDGET", "COMPETITIVE", "ADVERTISING");
     // Старые серии могут продолжаться с ранее сохранённым marketMix.
     private static final List<String> ALL_MARKETS = List.of("BUDGET", "COMPETITIVE", "ADVERTISING",
@@ -67,7 +67,13 @@ public class ExperimentScenarios {
         int pickedIndex = rng.nextInt(types.length);
         String picked = types[pickedIndex];
         int type = ALL_MARKETS.indexOf(picked);
-        boolean modernMarkets = "market-v4".equals(version) || VERSION.equals(version);
+        if (VERSION.equals(version)) {
+            if (type < 0 || type >= 3) {
+                throw new IllegalArgumentException("Неподдерживаемый рынок v6: " + picked);
+            }
+            return calibrated(c, number, seed, rng, bots, type);
+        }
+        boolean modernMarkets = "market-v4".equals(version) || "market-v5".equals(version);
         if (type < 0 || (type >= 3 && !modernMarkets)) {
             throw new IllegalArgumentException("Рынок не поддерживается генератором " + version + ": " + picked);
         }
@@ -94,7 +100,7 @@ public class ExperimentScenarios {
         }
 
         int horizon;
-        if (VERSION.equals(version)) {
+        if ("market-v5".equals(version)) {
             var horizonRng = new SplittableRandom(seed ^ 0x6a09e667f3bcc909L);
             horizon = horizonRng.nextInt(c.getMinDays(), c.getMaxDays() + 1);
         } else {
@@ -132,6 +138,50 @@ public class ExperimentScenarios {
         game.setDailySpendingLimit(bd(capacity * cost * budgetMultiplier));
         game.setAbsoluteQualityProductLife(lifetime);
 
+        return new Scenario(seed, NAMES[type], bots, horizon, game);
+    }
+
+    /**
+     * v6: ёмкость — запас товаров покупателя, а не суточный спрос.
+     * При типичном качестве 0.6 срок жизни около 0.6*lifetime;
+     * масштабируем запас под ориентировочную интенсивность замещения.
+     * Это пилотные параметры, не измеренные рыночные результаты.
+     */
+    private Scenario calibrated(ExperimentConfig c, int number, long seed,
+                                SplittableRandom rng, int bots, int type) {
+        int horizon = new SplittableRandom(seed ^ 0x6a09e667f3bcc909L)
+            .nextInt(c.getMinDays(), c.getMaxDays() + 1);
+        int cost = rng.nextInt(7, 15) + type * 2;
+        int lifetime = rng.nextInt(9, 19);
+        int replacementPerBot = switch (type) {
+            case 0 -> rng.nextInt(4, 8);
+            case 1 -> rng.nextInt(7, 12);
+            default -> rng.nextInt(6, 11);
+        };
+        int budgetUnitsPerBot = switch (type) {
+            case 0 -> rng.nextInt(4, 8);
+            case 1 -> rng.nextInt(10, 17);
+            default -> rng.nextInt(9, 16);
+        };
+        int representativeLife = Math.max(1, (int) Math.ceil(lifetime * 0.6));
+        CreateGameDto game = new CreateGameDto();
+        game.setName("Эксперимент #" + number + " — " + NAMES[type]);
+        game.setTimeUnit(1);
+        game.setBaseCostPrice(bd(cost));
+        game.setBaseAdvertisementPrice(bd(type == 2 ? rng.nextInt(3, 7) : rng.nextInt(1, 4)));
+        game.setProductPower(bd(rng.nextInt(30, 61)));
+        game.setInvestmentCreditTermMonths(bd(rng.nextInt(6, 13)));
+        game.setInterestRateInvestmentCredit(bd(rng.nextInt(5, 15)));
+        game.setInterestRateBusinessCredit(bd(rng.nextInt(8, 21)));
+        game.setSalesTax(bd(rng.nextInt(3, 11)));
+        game.setAssortmentWeight(bd(rng.nextInt(1, 4)));
+        game.setQualityWeight(bd(type == 0 ? rng.nextInt(1, 4) : rng.nextInt(3, 7)));
+        game.setAdvertisementWeight(bd(type == 2 ? rng.nextInt(3, 7) : rng.nextInt(1, 3)));
+        game.setHabitWeight(bd(rng.nextInt(1, 5)));
+        game.setHabitTrackingDays(rng.nextInt(7, 16));
+        game.setPurchaseLimit(bots * replacementPerBot * representativeLife);
+        game.setDailySpendingLimit(bd(bots * cost * budgetUnitsPerBot));
+        game.setAbsoluteQualityProductLife(lifetime);
         return new Scenario(seed, NAMES[type], bots, horizon, game);
     }
 
