@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 # parameters (computed by Java before the cycle). Future fields are labels only.
 SQL = """
 SELECT l.id AS decision_id, r.game_id, r.seed, r.series_id, r.market,
-       s.generator_version, s.policy_version, l.manufacturer_id, l.decision_day,
+       s.generator_version, s.policy_version, s.engine_version, s.source_commit, l.manufacturer_id, l.decision_day,
        l.policy, l.snapshot_json::jsonb AS snapshot,
        jsonb_build_object(
          'productCount', p.product_count, 'price', p.price,
@@ -44,7 +44,7 @@ JOIN LATERAL (
     WHERE d.manufacturer_id=l.manufacturer_id
       AND d.trade_date > c.start_date AND d.trade_date <= c.end_date
 ) daily ON true
-WHERE r.status='COMPLETED' AND s.mode='COLLECT' AND l.outcome='ACCEPTED'
+WHERE s.engine_version='economy-v2' AND r.status='COMPLETED' AND s.mode='COLLECT' AND l.outcome='ACCEPTED'
   AND c.complete AND c.expected_days > 0 AND c.expected_days=c.observed_days
   AND daily.observed_balances=c.expected_days
   AND p.start_date=l.decision_day AND c.start_date=l.decision_day
@@ -76,7 +76,7 @@ def main():
             with conn.cursor(name="econo_export") as cursor, tmp.open("w", encoding="utf-8") as out:
                 cursor.execute(SQL, {"series": args.series})
                 for row in cursor:
-                    row["schema_version"] = 1
+                    row["schema_version"] = 2
                     out.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
                     count += 1
                     groups.add(row["seed"])

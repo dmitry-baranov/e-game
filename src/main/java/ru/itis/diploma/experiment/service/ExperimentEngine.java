@@ -337,7 +337,7 @@ public class ExperimentEngine {
             Long accountId = player.getAccount().getId();
             StrategySnapshot view = views.get(accountId);
             boolean skipRepeated = "bots-v6".equals(group.getPolicyVersion())
-                || "bots-v7".equals(group.getPolicyVersion());
+                || "bots-v7".equals(group.getPolicyVersion()) || BotPolicies.VERSION.equals(group.getPolicyVersion());
             if (skipRepeated && journal.unchangedAfterSkip(run, player, view)) {
                 continue;
             }

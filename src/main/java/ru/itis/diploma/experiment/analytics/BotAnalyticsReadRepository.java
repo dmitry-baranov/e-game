@@ -276,7 +276,7 @@ public class BotAnalyticsReadRepository {
                        l.snapshot_json, r.game_id, r.seed, r.completed_days
                 FROM bot_decision_log l JOIN experiment_run r ON r.id=l.run_id
                 JOIN experiment_series s ON s.id=r.series_id
-                WHERE r.series_id=? AND r.status='COMPLETED' AND s.mode='COLLECT'
+                WHERE r.series_id=? AND r.status='COMPLETED' AND s.mode='COLLECT' AND s.engine_version='economy-v2'
             ), eligible AS (
                 SELECT l.id, c.products_sold, c.advertising_intensity, p.quality_index, p.price, p.assortment,
                        CASE WHEN daily.min_balance <= 0 THEN 1 ELSE 0 END AS risk

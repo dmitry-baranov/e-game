@@ -38,7 +38,7 @@ public class TradingSessionService {
             !game.getCurrentDay().equals(requestedGame.getCurrentDay())) return;
         game.setCurrentDay(game.getCurrentDay() + 1);
         Map<Long, StatisticsInfo> statistics = new HashMap<>();
-        var manufacturers = manufacturerService.getGameManufacturers(game.getId());
+        var manufacturers = manufacturerService.getGameManufacturers(game.getId()).stream().filter(Manufacturer::isEnteredInitialProductionParameters).toList();
         var purchaseCountsByManufacturerId = getPurchaseCountsByManufacturerId(
             manufacturers.stream()
                 .map(Manufacturer::getId)
@@ -77,9 +77,10 @@ public class TradingSessionService {
             if(p.getNextAmount()!=null) operatingDebt.merge(p.getProductionParameters().getManufacturer().getId(),p.getNextAmount(),BigDecimal::add);
         manufacturers.forEach(m -> {
             var row=statistics.get(m.getId());
+            if (row == null) return;
             row.setProductsInStock(m.getCurrentProductCount());
             row.setBalance(m.getBalance());
-            var debt=m.getInvestmentCreditDebt();
+            var debt=m.getInvestmentCreditDebt()==null ? BigDecimal.ZERO : m.getInvestmentCreditDebt();
             row.setCurrentInvestmentCreditDebtAmount(debt.add(EconomicRules.interest(debt,
                 game.getInterestRateInvestmentCredit(),game.getCurrentDay()-latestPayment.getOrDefault(m.getId(),game.getCurrentDay()))));
             row.setCurrentBusinessCreditDebtAmount(operatingDebt.getOrDefault(m.getId(),BigDecimal.ZERO));

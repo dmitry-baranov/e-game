@@ -56,6 +56,7 @@ public class BotDecisions {
         if (!RETRYABLE_OUTCOMES.contains(outcome)) {
             return false;
         }
+        if (view.day() >= previousDay + 7) return false;
         int nextAllowedDay = previousDay + 3;
         if (view.day() < nextAllowedDay) {
             return true;
@@ -63,6 +64,10 @@ public class BotDecisions {
 
         try {
             JsonNode before = mapper.readTree(previousSnapshot);
+            JsonNode current = mapper.valueToTree(view);
+            for (String key : java.util.List.of("competitors","payments")) {
+                if (!before.path(key).equals(current.path(key))) return false;
+            }
             if ("STOCK_SKIP".equals(outcome)) {
                 JsonNode stock = before.path("stock");
                 int previousStock = stock.asInt();

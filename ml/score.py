@@ -10,8 +10,10 @@ from econoformer.model import EconoFormer
 def score_candidates(checkpoint, snapshot, actions, device="cpu"):
     if not actions:
         return []
+    if len({a["horizonDays"] for a in actions}) != 1:
+        raise ValueError("Compare only equal-horizon plans until fixed-horizon model is implemented")
     saved=torch.load(checkpoint,map_location=device,weights_only=True)
-    if saved["schema_version"]!=1:
+    if saved["schema_version"]!=2 or saved.get("engine_version")!="economy-v2":
         raise ValueError("Unsupported schema")
     model=EconoFormer(**saved["config"]).to(device).eval()
     # All candidate actions share the same state representation.

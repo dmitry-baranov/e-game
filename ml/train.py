@@ -93,7 +93,7 @@ def main():
         history.append(record); print(json.dumps(record),flush=True)
         if metrics["loss"]<best:
             best=metrics["loss"]; stale=0
-            torch.save({"schema_version":1,"config":{"width":args.width,"variant":args.variant},
+            torch.save({"schema_version":2,"engine_version":"economy-v2","config":{"width":args.width,"variant":args.variant},
                         "state_dict":model.state_dict(),"mean":mean.cpu(),"std":std.cpu(),"epoch":epoch},ckpt)
         else:
             stale+=1

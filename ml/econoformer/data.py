@@ -7,7 +7,7 @@ import torch
 from torch.utils.data import Dataset
 
 OWN = ("day", "balance", "stock", "capacity", "productCount", "assortment",
-       "quality", "price", "advertisingIntensity", "cycleDays")
+       "quality", "price", "advertisingIntensity", "cycleDays", "investmentDebt", "businessDebt", "remainingInvestmentMonths")
 MARKET = ("baseCost", "baseAdvertising", "powerCost", "taxRate", "investmentRate",
           "businessRate", "investmentTerm")
 COMP = ("price", "quality", "assortment", "advertisingIntensity")
@@ -73,8 +73,8 @@ def read_rows(path):
             if not line.strip():
                 continue
             row = json.loads(line)
-            if row.get("schema_version") != 1:
-                raise ValueError("Unsupported dataset schema")
+            if row.get("schema_version") != 2 or row.get("engine_version") != "economy-v2":
+                raise ValueError("Unsupported dataset or economic engine version; export fresh v2 data")
             if row["decision_id"] in seen:
                 raise ValueError("Duplicate decision ID")
             seen.add(row["decision_id"])
