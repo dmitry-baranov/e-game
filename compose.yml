@@ -17,7 +17,7 @@ services:
 
   app:
     build:
-      context: .
+      context: ./backend
     environment:
       SERVER_PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/diploma

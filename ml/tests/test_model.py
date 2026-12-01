@@ -4,7 +4,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import torch
 from econoformer.data import encode, split_rows
 from econoformer.model import EconoFormer
-from train import loss_fn
+from econoformer.train import loss_fn
 
 def sample():
     s={"day":10,"opened":True,"balance":10000,"stock":10,"baseCost":70,

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "egame-econoformer"
+version = "0.2.0"
+description = "Economic action evaluation research for e-game"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.7,<3", "numpy>=1.26,<3", "psycopg[binary]>=3.2,<4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "jupyterlab>=4,<5", "matplotlib>=3.8,<4"]
+
+[project.scripts]
+econo-export = "econoformer.export:main"
+econo-train = "econoformer.train:main"
+econo-score = "econoformer.score:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

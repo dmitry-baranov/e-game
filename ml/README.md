@@ -9,7 +9,7 @@
 - econoformer/model.py: MLP финансов и рынка, set self-attention конкурентов, temporal Transformer истории, action-conditioned decoder, 4 головы.
 - train.py: AdamW, Huber + BCE, train-only нормализация целей, early stopping по validation, test-отчёт, сохранение весов.
 - score.py: офлайн-оценка переданных кандидатов; не генерирует и не валидирует план.
-- EconoFormer.ipynb: пояснения, EDA, демонстрация forward/backward, запуск обучения и анализ отчёта.
+- notebooks/EconoFormer.ipynb: пояснения, EDA, демонстрация forward/backward, запуск обучения и анализ отчёта.
 - ARCHITECTURE.md: альтернативы, источники, гипотезы и план сравнения.
 - tests/: проверки масок, перестановок конкурентов, backward и split.
 
@@ -21,7 +21,7 @@ ML-модуль не требует миграции БД. В этой ветк�
 
 ```bash
 git fetch origin
-git switch research/bots-v9-market-v6
+git switch research/economy-v2-hardening
 cd ml
 python3 -m venv .venv
 source .venv/bin/activate
@@ -34,6 +34,7 @@ nvidia-smi
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cu128
 pip install -r requirements.txt
+pip install -e .
 python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available()); assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0),torch.cuda.get_arch_list()); print(torch.ones(4,device='cuda')+1)"
 python -m pytest -q
 pip freeze > artifacts-environment.txt
@@ -55,7 +56,7 @@ docker compose -p e-game-lab -f compose.experiment.yml up -d --build
 
 ```bash
 # Для локальной стандартной конфигурации. В реальной среде использовать отдельную read-only роль.
-export EGAME_DSN='postgresql://postgres:postgres@127.0.0.1:5437/experiments'
+export EGAME_DSN='postgresql://postgres:<URL-encoded-password>@127.0.0.1:5437/experiments'
 python export.py --output data/bots.jsonl
 # Необязательно: --series 10 11
 ```
@@ -64,7 +65,7 @@ DSN не записывать в notebook, git или отчёты. Экспор
 
 ### Контракт данных
 
-Источник: bot_decision_log.snapshot_json, accepted_cycle_id → production_parameters → cycle_observation, experiment_run, experiment_series, statistics_info. SQL соответствует миграциям V1–V4 текущей ветки main (старый strategy_training_episode удалён).
+Источник: bot_decision_log.snapshot_json, accepted_cycle_id → production_parameters → cycle_observation, experiment_run, experiment_series, statistics_info. SQL использует миграции V1–V5 текущей ветки (старый strategy_training_episode удалён).
 
 Фильтры: COLLECT, COMPLETED, ACCEPTED, полный цикл, все дневные балансы, корректные даты и значения. В v1 намеренно исключено открытие предприятия (нет надёжного исходного дневного финансового среза и отличается пространство действий). Незавершённые циклы и отклонённые планы не становятся отрицательными примерами.
 
@@ -104,7 +105,7 @@ Validation используется для выбора модели и гипе
 jupyter lab --no-browser --ip=127.0.0.1
 ```
 
-С локального ПК можно сделать SSH tunnel: ssh -L 8888:127.0.0.1:8888 user@server. Не отключать токен Jupyter. Открыть EconoFormer.ipynb из ml. Notebook импортирует настоящий код, не содержит второй несовместимой реализации модели.
+С локального ПК можно сделать SSH tunnel: ssh -L 8888:127.0.0.1:8888 user@server. Не отключать токен Jupyter. Открыть notebooks/EconoFormer.ipynb из ml. Notebook импортирует настоящий код, не содержит второй несовместимой реализации модели.
 
 ## 5. Офлайн inference
 
@@ -136,3 +137,7 @@ python score.py --checkpoint artifacts/full/model.pt --input artifacts/example.j
 - [ ] Не менять правила игры, схему БД и main без отдельной задачи. Не коммитить датасеты, веса и секреты.
 
 Статус: код и notebook подготовлены по исходникам, реальные игры и обучение на сервере автором этого коммита не запускались. Проверки должны быть выполнены локальным агентом.
+
+## Структура и версия
+
+Реализация Python находится в `src/econoformer/`; корневые CLI — совместимые обёртки. Установка `pip install -e .` обязательна. Данные и веса схемы 1 несовместимы со схемой 2. Экспорт принимает только economy-v2. Добавлены три признака задолженности, score.py отклоняет сравнение планов разной длительности. Фиксированные горизонты и WAIT-траектории пока не реализованы; см. [backlog](../docs/TECHNICAL_BACKLOG.md). Перед сбором массового датасета обязательно проверить экономику и SQL на отдельной БД.

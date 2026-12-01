@@ -3,7 +3,7 @@
 Это **один Spring Boot-проект и один JAR**, который запускается на `:8080` (обычные игры) и `:8081` (эксперименты) с разными настройками и базами. Папки ниже — логические части кода, а не отдельные Maven-модули или серверы.
 
 ```text
-src/main/java/ru/itis/diploma/
+backend/src/main/java/ru/itis/diploma/
 ├── game/
 │   ├── controller/  # страницы игры, игроков, статистики и советов
 │   ├── dto/         # параметры создания игры, производства и снимок стратегии
@@ -31,4 +31,4 @@ src/main/java/ru/itis/diploma/
 
 Игровые правила, советы игроку и симуляция ботов работают в Java. Интерфейс экспериментов доступен только на экспериментальном контуре.
 
-Начать чтение логики можно с [маршрута эксперимента](src/main/java/ru/itis/diploma/experiment/README.md), затем перейти к [политикам ботов](src/main/java/ru/itis/diploma/experiment/bot/README.md). Результаты реализации интерфейса описаны в [отчёте седьмой итерации](analitics/STRATEGY_AGENTS_STAGE7_IMPLEMENTATION.md).
+Начать чтение логики можно с [маршрута эксперимента](../../backend/src/main/java/ru/itis/diploma/experiment/README.md), затем перейти к [политикам ботов](../../backend/src/main/java/ru/itis/diploma/experiment/bot/README.md). Результаты реализации интерфейса описаны в [отчёте седьмой итерации](../archive/agents/STRATEGY_AGENTS_STAGE7_IMPLEMENTATION.md).

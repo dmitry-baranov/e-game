@@ -9,10 +9,10 @@
         <relativePath/>
     </parent>
     <groupId>ru.itis</groupId>
-    <artifactId>diploma</artifactId>
+    <artifactId>e-game</artifactId>
     <version>0.1</version>
-    <name>diploma</name>
-    <description>Diploma project</description>
+    <name>e-game</name>
+    <description>Economic competition simulation and research platform</description>
 
     <properties>
         <java.version>25</java.version>
