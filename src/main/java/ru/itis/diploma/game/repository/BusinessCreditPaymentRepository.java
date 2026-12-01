@@ -11,4 +11,6 @@ public interface BusinessCreditPaymentRepository extends JpaRepository<BusinessC
     List<BusinessCreditPayment> findAllByProductionParametersIdInAndNextDateAfter(List<Long> productionParametersIds, Integer nextDate);
 
     List<BusinessCreditPayment> findAllByProductionParametersId(Long productionParametersId);
+    List<BusinessCreditPayment> findByProductionParameters_Manufacturer_Game_IdAndNextDate(Long gameId,Integer date);
+    List<BusinessCreditPayment> findByProductionParameters_Manufacturer_Game_IdAndNextDateGreaterThan(Long gameId,Integer date);
 }

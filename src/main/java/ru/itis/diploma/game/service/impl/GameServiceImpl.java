@@ -31,6 +31,7 @@ public class GameServiceImpl implements GameService {
     private final GameResultRepository gameResultRepository;
     private final ManufacturerService manufacturerService;
     private final ManufacturerRepository manufacturerRepository;
+    private final ru.itis.diploma.game.service.PaymentService paymentService;
 
     @Override
     public Game getGameById(Long id) {
@@ -45,6 +46,7 @@ public class GameServiceImpl implements GameService {
 
     /** Создаёт игру с явно выбранными участниками независимо от того, люди это или боты. */
     public Game createGameForParticipants(CreateGameDto gameDto) {
+        validate(gameDto);
         var newGame = Game.builder()
             .name(gameDto.getName())
             .timeUnit(gameDto.getTimeUnit())
@@ -116,6 +118,7 @@ public class GameServiceImpl implements GameService {
     public void finishGame(Long id) {
         Game game = gameRepository.lockById(id).orElseThrow();
         if (game.getStatus() == GameStatus.FINISHED) return;
+        paymentService.settleSalesTax(game, java.util.Map.of());
         game.setStatus(GameStatus.FINISHED);
         game.setEndDate(LocalDateTime.now());
         save(game);
@@ -138,6 +141,31 @@ public class GameServiceImpl implements GameService {
     @Override
     public boolean existActiveGame() {
         return gameRepository.findFirstByStatusNot(GameStatus.FINISHED).isPresent();
+    }
+
+    private static void validate(CreateGameDto d) {
+        if(d.getName()==null || d.getName().isBlank() || d.getName().length()>200 ||
+            d.getAccountIds()==null || d.getAccountIds().isEmpty() || d.getAccountIds().size()>1000 ||
+            d.getAccountIds().stream().anyMatch(x->x==null || x<=0) ||
+            new java.util.HashSet<>(d.getAccountIds()).size()!=d.getAccountIds().size())
+            throw new IllegalArgumentException("Некорректное имя или участники игры");
+        positive(d.getTimeUnit(),1440); positive(d.getHabitTrackingDays(),3650);
+        positive(d.getPurchaseLimit(),10000000); positive(d.getAbsoluteQualityProductLife(),3650);
+        range(d.getBaseCostPrice(),"0.01","1000000"); range(d.getBaseAdvertisementPrice(),"0","1000000");
+        range(d.getProductPower(),"0","1000000"); range(d.getDailySpendingLimit(),"0.01","1000000000000");
+        range(d.getInterestRateInvestmentCredit(),"0","1000"); range(d.getInterestRateBusinessCredit(),"0","1000");
+        range(d.getInvestmentCreditTermMonths(),"1","120");
+        if(d.getInvestmentCreditTermMonths().stripTrailingZeros().scale()>0) throw new IllegalArgumentException("Срок кредита должен быть целым");
+        range(d.getSalesTax(),"0","100");
+        for(var w:java.util.Arrays.asList(d.getAssortmentWeight(),d.getQualityWeight(),d.getAdvertisementWeight(),d.getHabitWeight()))
+            range(w,"0","1000");
+    }
+    private static void positive(Integer x,int max) {
+        if(x==null || x<1 || x>max) throw new IllegalArgumentException("Некорректный целочисленный параметр игры");
+    }
+    private static void range(BigDecimal x,String min,String max) {
+        if(x==null || x.compareTo(new BigDecimal(min))<0 || x.compareTo(new BigDecimal(max))>0)
+            throw new IllegalArgumentException("Экономический параметр вне допустимого диапазона");
     }
 
     private BigDecimal calculateFinishFinancialStatus(Manufacturer manufacturer, Game game) {

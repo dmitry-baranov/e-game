@@ -69,6 +69,7 @@ public class ExperimentEngine {
         return transactions.execute(tx -> {
             var group = series.lockById(seriesId).orElseThrow();
             if (!"RUNNING".equals(group.getStatus())) return null;
+            if (!EconomicRules.VERSION.equals(group.getEngineVersion())) { group.setStatus("PAUSED"); return null; }
             if ("EVALUATE".equals(group.getMode())) {
                 group.setStatus("PAUSED");
                 return null;
@@ -167,6 +168,7 @@ public class ExperimentEngine {
                 return false;
             }
             var group = series.findById(run.getSeries().getId()).orElseThrow();
+            if (!EconomicRules.VERSION.equals(group.getEngineVersion())) { run.setStatus("QUEUED"); return false; }
             if (!"RUNNING".equals(group.getStatus())) {
                 stopOrQueue(run, group);
                 return false;

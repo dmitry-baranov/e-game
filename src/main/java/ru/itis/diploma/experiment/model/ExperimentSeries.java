@@ -26,6 +26,8 @@ public class ExperimentSeries {
     private String generatorVersion;
     /** Версия правил ботов и проверок, сохранённая при создании серии. */
     private String policyVersion;
+    private String engineVersion;
+    private String sourceCommit;
     /** Сколько завершённых пригодных игр нужно получить. */
     private int target;
     /** Номер следующей попытки, включая ошибки и неполные игры. */

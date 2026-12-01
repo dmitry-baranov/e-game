@@ -85,8 +85,14 @@ public class GameDayReadModel {
             game.getInvestmentCreditTermMonths().intValue(), own.getProductionCapacityPerDay(),
             last == null ? null : last.getProductCount(), last == null ? null : last.getAssortment(),
             last == null ? null : last.getQualityIndex(), last == null ? null : last.getPrice(),
-            ad == null ? 0 : ad.getIntensityIndex(), last == null ? 0 : last.getTimeToMarket(), sales,
-            competitors, payments(own, investments, business), own.getSelectedStrategy());
+            ad == null ? 0 : EconomicRules.activeAdvertising(ad.getStartDate(),ad.getEndDate(),ad.getIntensityIndex(),game.getCurrentDay()+1), last == null ? 0 : last.getTimeToMarket(), sales,
+            competitors, payments(own, investments, business), own.getSelectedStrategy(),
+            own.getInvestmentCreditDebt()==null ? null : own.getInvestmentCreditDebt().add(EconomicRules.interest(
+                own.getInvestmentCreditDebt(),game.getInterestRateInvestmentCredit(),game.getCurrentDay()-
+                investments.stream().map(InvestmentCreditPayment::getDate).filter(Objects::nonNull).max(Integer::compareTo).orElse(game.getCurrentDay()))),
+            business.stream().map(BusinessCreditPayment::getNextAmount).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add),
+            own.getInvestmentCreditTermMonths()==null?null:own.getInvestmentCreditTermMonths().subtract(
+                BigDecimal.valueOf(Math.max(0,investments.size()-1))).max(BigDecimal.ZERO));
     }
 
     private Map<Long, StrategySnapshot.Competitor> visible(List<Manufacturer> players,
@@ -98,7 +104,7 @@ public class GameDayReadModel {
             if (ownCycles.isEmpty() || ownCycles.getLast().getPrice() == null) continue;
             var last = ownCycles.getLast();
             var ad = ads.getOrDefault(player.getId(), List.of()).stream()
-                .filter(a -> Objects.equals(a.getStartDate(), last.getStartDate() + 1)).reduce((a, b) -> b).orElse(null);
+                .filter(a -> EconomicRules.activeAdvertising(a.getStartDate(),a.getEndDate(),a.getIntensityIndex(),player.getGame().getCurrentDay()+1)>0).reduce((a, b) -> b).orElse(null);
             result.put(player.getId(), new StrategySnapshot.Competitor(last.getPrice(), last.getQualityIndex(),
                 last.getAssortment(), ad == null ? 0 : ad.getIntensityIndex()));
         }
@@ -113,9 +119,8 @@ public class GameDayReadModel {
             if (payment.getNextDate() != null && payment.getNextDate() > day && own.getInvestmentCreditDebt() != null &&
                 own.getInvestmentCreditDebt().signum() > 0 && own.getInvestmentCreditTermMonths() != null &&
                 own.getInvestmentCreditTermMonths().signum() > 0) {
-                var principal = own.getInvestmentCreditDebt().divide(own.getInvestmentCreditTermMonths(), 2, RoundingMode.UP);
-                var interest = own.getInvestmentCreditDebt().multiply(own.getGame().getInterestRateInvestmentCredit())
-                    .divide(BigDecimal.valueOf(1200), 2, RoundingMode.UP);
+                var principal = own.getInvestmentCreditDebt().divide(own.getInvestmentCreditTermMonths().subtract(BigDecimal.valueOf(Math.max(0,investments.size()-1))).max(BigDecimal.ONE), 2, RoundingMode.UP).min(own.getInvestmentCreditDebt());
+                var interest = EconomicRules.interest(own.getInvestmentCreditDebt(),own.getGame().getInterestRateInvestmentCredit(),payment.getNextDate()-payment.getDate());
                 result.add(new StrategySnapshot.Payment(payment.getNextDate(), principal.add(interest),
                     "Инвестиционный кредит (оценка; сумма может измениться)"));
             }

@@ -27,20 +27,22 @@ public class BuyerService {
     private static final Logger logger = LoggerFactory.getLogger(BuyerService.class);
 
     public void makePurchases(Game game, List<ProductionParameters> productionParametersList,
-                              Map<Long, StatisticsInfo> statistics) {
+                              Map<Long, StatisticsInfo> statistics, Map<Long,Double> scores) {
         updateWornOutFlag(game);
         BigDecimal dailySpendingLimit = game.getDailySpendingLimit();
         int requiredQuantity = game.getPurchaseLimit() - getUnwornProductsCount(game);
         List<TradingSessionResults> tradingSessionResultsList = new ArrayList<>();
         List<Manufacturer> manufacturers = new ArrayList<>();
 
-        logger.info("НАЧИНАЮ СОВЕРШАТЬ ПОКУПКИ...");
-        for (ProductionParameters productionParameters : productionParametersList) {
+        var offers = productionParametersList.stream().map(p -> new EconomicRules.Offer(
+            scores.getOrDefault(p.getManufacturer().getId(),0.0),p.getPrice(),p.getManufacturer().getCurrentProductCount())).toList();
+        int[] quantities = EconomicRules.allocate(offers, requiredQuantity, dailySpendingLimit);
+        for (int i=0;i<productionParametersList.size();i++) {
+            var productionParameters=productionParametersList.get(i);
             var manufacturer = productionParameters.getManufacturer();
             var manufacturerCurrentProductCount = manufacturer.getCurrentProductCount();
 
-            int purchaseQuantity = calculatePurchaseQuantity(dailySpendingLimit, productionParameters.getPrice(),
-                requiredQuantity, manufacturerCurrentProductCount);
+            int purchaseQuantity = quantities[i];
 
             TradingSessionResults tradingSessionResults = TradingSessionResults.builder()
                 .manufacturer(manufacturer)
@@ -68,15 +70,6 @@ public class BuyerService {
         }
         manufacturerRepository.saveAll(manufacturers);
         tradingSessionResultsRepository.saveAll(tradingSessionResultsList);
-    }
-
-    private int calculatePurchaseQuantity(BigDecimal dailySpendingLimit,
-                                          BigDecimal productPrice,
-                                          int requiredQuantity,
-                                          int manufacturerCurrentProductCount) {
-        int purchaseQuantity = Math.min(requiredQuantity, manufacturerCurrentProductCount);
-        int maxQuantityBySpendingLimit = dailySpendingLimit.divide(productPrice, RoundingMode.FLOOR).intValue();
-        return Math.min(purchaseQuantity, maxQuantityBySpendingLimit);
     }
 
     private void updateWornOutFlag(Game game) {

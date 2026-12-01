@@ -39,7 +39,18 @@ public record StrategySnapshot(long gameId, int day, boolean opened, BigDecimal 
                                Integer capacity, Integer productCount, Integer assortment,
                                BigDecimal quality, BigDecimal price, Integer advertisingIntensity,
                                int cycleDays, List<Sale> sales, List<Competitor> competitors,
-                               List<Payment> payments, String selectedStrategy) {
+                               List<Payment> payments, String selectedStrategy,
+                               BigDecimal investmentDebt, BigDecimal businessDebt, BigDecimal remainingInvestmentMonths) {
+    // Legacy callers/tests retain their constructor; missing debt stays unknown.
+    public StrategySnapshot(long gameId,int day,boolean opened,BigDecimal balance,int stock,
+        BigDecimal baseCost,BigDecimal baseAdvertising,BigDecimal powerCost,BigDecimal taxRate,
+        BigDecimal investmentRate,BigDecimal businessRate,Integer investmentTerm,Integer capacity,
+        Integer productCount,Integer assortment,BigDecimal quality,BigDecimal price,Integer advertisingIntensity,
+        int cycleDays,List<Sale> sales,List<Competitor> competitors,List<Payment> payments,String selectedStrategy) {
+        this(gameId,day,opened,balance,stock,baseCost,baseAdvertising,powerCost,taxRate,investmentRate,businessRate,
+            investmentTerm,capacity,productCount,assortment,quality,price,advertisingIntensity,cycleDays,sales,competitors,
+            payments,selectedStrategy,null,null,null);
+    }
     // FreeMarker's JavaBean wrapper requires getters rather than record component accessors.
     public int getDay() { return day; }
     public int getStock() { return stock; }

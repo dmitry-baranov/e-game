@@ -114,6 +114,8 @@ public class ExperimentManager {
         group.setTarget(config.getTarget());
         group.setGeneratorVersion(ExperimentScenarios.VERSION);
         group.setPolicyVersion(BotPolicies.VERSION);
+        group.setEngineVersion(ru.itis.diploma.game.service.EconomicRules.VERSION);
+        group.setSourceCommit(System.getenv("EGAME_SOURCE_COMMIT"));
         try {
             String configJson = mapper.writeValueAsString(config);
             group.setConfigJson(configJson);

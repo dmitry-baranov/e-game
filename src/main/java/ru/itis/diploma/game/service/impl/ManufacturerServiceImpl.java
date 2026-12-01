@@ -125,7 +125,7 @@ public class ManufacturerServiceImpl implements ManufacturerService {
         if (manufacturer == null || manufacturer.isEnteredInitialProductionParameters() || game.getStatus() == GameStatus.FINISHED)
             throw new IllegalArgumentException("Нельзя повторно открыть предприятие");
         if (initialProductionParameters.getProductionCapacityPerDay() == null ||
-            initialProductionParameters.getProductionCapacityPerDay() < 1)
+            initialProductionParameters.getProductionCapacityPerDay() < 1 || initialProductionParameters.getProductionCapacityPerDay() > 1000000)
             throw new IllegalArgumentException("Некорректная мощность");
         validateAndCalculate(initialProductionParameters, game, initialProductionParameters.getProductionCapacityPerDay());
         initialProductionParameters.setInvestmentCreditAmount(initialProductionParameters.getCostPrice()
@@ -227,17 +227,14 @@ public class ManufacturerServiceImpl implements ManufacturerService {
         return manufacturer.getInvestmentCreditDebt()
             .add(calculateInvestmentCreditInterestAmountOnCurrentDay(
                 manufacturer.getInvestmentCreditDebt(),
-                game.getInvestmentCreditTermMonths(),
+                game.getInterestRateInvestmentCredit(),
                 game.getCurrentDay() - lastPayment.getDate()));
     }
 
     private BigDecimal calculateInvestmentCreditInterestAmountOnCurrentDay(BigDecimal investmentCreditDebt,
                                                                            BigDecimal interestRateInvestmentCredit,
                                                                            int daysAfterLastPayment) {
-        return (interestRateInvestmentCredit.divide(BigDecimal.valueOf(100), 2, RoundingMode.UP))
-            .multiply(investmentCreditDebt)
-            .multiply(BigDecimal.valueOf(daysAfterLastPayment))
-            .divide(BigDecimal.valueOf(365), 2, RoundingMode.UP);
+        return EconomicRules.interest(investmentCreditDebt, interestRateInvestmentCredit, daysAfterLastPayment);
     }
 
     @Override
@@ -329,8 +326,8 @@ public class ManufacturerServiceImpl implements ManufacturerService {
         if (p.getProductCount() == null || p.getProductCount() < 1 || p.getProductCount() > 1000000 ||
             p.getAssortment() == null || p.getAssortment() < 1 || p.getAssortment() > p.getProductCount() ||
             p.getQualityIndex() == null || p.getQualityIndex().signum() < 0 ||
-            p.getQualityIndex().compareTo(BigDecimal.ONE) > 0 ||
-            p.getPrice() == null || p.getPrice().signum() <= 0 ||
+            p.getQualityIndex().compareTo(BigDecimal.ONE) > 0 || p.getQualityIndex().scale() > 6 ||
+            p.getPrice() == null || p.getPrice().compareTo(new BigDecimal("0.01")) < 0 || p.getPrice().compareTo(new BigDecimal("1000000000")) > 0 ||
             p.getAdvertisingIntensityIndex() == null || p.getAdvertisingIntensityIndex() < 0 ||
             p.getAdvertisingIntensityIndex() > 7 || p.getAdvertisingDays() == null || p.getAdvertisingDays() < 0 ||
             (p.getAdvertisingDays() == 0) != (p.getAdvertisingIntensityIndex() == 0))

@@ -26,6 +26,10 @@ public class TradingSessionService {
     private final StatisticsInfoRepository statisticsInfoRepository;
     private final GameRepository gameRepository;
     private final CycleObservationService cycleObservations;
+    private final ProductionParametersRepository productions;
+    private final AdvertisementRepository advertisements;
+    private final InvestmentCreditPaymentRepository investments;
+    private final BusinessCreditPaymentRepository business;
 
     @Transactional
     public void doDaysActivities(Game requestedGame) {
@@ -39,19 +43,23 @@ public class TradingSessionService {
             manufacturers.stream()
                 .map(Manufacturer::getId)
                 .toList(), game.getHabitTrackingDays(), game.getCurrentDay());
-        var productionParametersList = manufacturers.stream()
-            .map(manufacturer -> manufacturerService.getLastProductionParameters(manufacturer.getId()).get())
-            .sorted(Comparator.comparingDouble(p -> {
-                Integer manufacturerPurchaseCounts = purchaseCountsByManufacturerId.get(((ProductionParameters) p)
-                    .getManufacturer().getId());
-                if (manufacturerPurchaseCounts == null) {
-                    manufacturerPurchaseCounts = 0;
-                }
-                return calculateValue(game, (ProductionParameters) p, manufacturerPurchaseCounts);
-            }).reversed())
-            .toList();
+        Map<Long, ProductionParameters> latest = new HashMap<>();
+        for (var p : productions.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(game.getId()))
+            latest.put(p.getManufacturer().getId(), p);
+        Map<Long,Integer> activeAds = new HashMap<>();
+        for (var a : advertisements.findByManufacturer_Game_IdOrderByStartDateAscIdAsc(game.getId())) {
+            int intensity = EconomicRules.activeAdvertising(a.getStartDate(),a.getEndDate(),a.getIntensityIndex(),game.getCurrentDay());
+            if (intensity > 0) activeAds.put(a.getManufacturer().getId(), intensity);
+        }
+        var productionParametersList = manufacturers.stream().sorted(Comparator.comparing(Manufacturer::getId))
+            .map(m -> java.util.Objects.requireNonNull(latest.get(m.getId()), "Missing production plan")).toList();
+        Map<Long,Double> scores = new HashMap<>();
+        for (var p : productionParametersList) {
+            long id = p.getManufacturer().getId();
+            scores.put(id, calculateValue(game,p,purchaseCountsByManufacturerId.getOrDefault(id,0),activeAds.getOrDefault(id,0)));
+        }
         produceManufacturersProductsToMarket(game, productionParametersList, statistics);
-        buyerService.makePurchases(game, productionParametersList, statistics);
+        buyerService.makePurchases(game, productionParametersList, statistics, scores);
         paymentService.makePayments(game, statistics);
         setCurrentCreditDebtsAndBalanceToStatisticsInfo(game, statistics);
         statisticsInfoRepository.saveAllAndFlush(statistics.values());
@@ -61,12 +69,20 @@ public class TradingSessionService {
 
     private void setCurrentCreditDebtsAndBalanceToStatisticsInfo(Game game, Map<Long, StatisticsInfo> statistics) {
         var manufacturers = manufacturerService.getGameManufacturers(game.getId());
+        var latestPayment = new HashMap<Long,Integer>();
+        for(var p: investments.findAllByManufacturer_Game_Id(game.getId()))
+            if(p.getDate()!=null) latestPayment.merge(p.getManufacturer().getId(),p.getDate(),Math::max);
+        var operatingDebt=new HashMap<Long,BigDecimal>();
+        for(var p: business.findByProductionParameters_Manufacturer_Game_IdAndNextDateGreaterThan(game.getId(),game.getCurrentDay()))
+            if(p.getNextAmount()!=null) operatingDebt.merge(p.getProductionParameters().getManufacturer().getId(),p.getNextAmount(),BigDecimal::add);
         manufacturers.forEach(m -> {
-            StatisticsInfo statisticsInfo = statistics.get(m.getId());
-            statisticsInfo.setProductsInStock(m.getCurrentProductCount());
-            statisticsInfo.setBalance(m.getBalance());
-            statisticsInfo.setCurrentInvestmentCreditDebtAmount(manufacturerService.calculateManufacturerInvestmentCreditDebt(m, game));
-            statisticsInfo.setCurrentBusinessCreditDebtAmount(manufacturerService.calculateManufacturerBusinessCreditDebt(m));
+            var row=statistics.get(m.getId());
+            row.setProductsInStock(m.getCurrentProductCount());
+            row.setBalance(m.getBalance());
+            var debt=m.getInvestmentCreditDebt();
+            row.setCurrentInvestmentCreditDebtAmount(debt.add(EconomicRules.interest(debt,
+                game.getInterestRateInvestmentCredit(),game.getCurrentDay()-latestPayment.getOrDefault(m.getId(),game.getCurrentDay()))));
+            row.setCurrentBusinessCreditDebtAmount(operatingDebt.getOrDefault(m.getId(),BigDecimal.ZERO));
         });
     }
 
@@ -108,23 +124,10 @@ public class TradingSessionService {
         return counts;
     }
 
-    private double calculateValue(Game game, ProductionParameters productionParameters, int manufacturerPurchaseCounts) {
-        BigDecimal assortmentWeight = game.getAssortmentWeight();
-        BigDecimal qualityWeight = game.getQualityWeight();
-        BigDecimal advertisementWeight = game.getAdvertisementWeight();
-        BigDecimal habitWeight = game.getHabitWeight();
-
-        var habit = (double) manufacturerPurchaseCounts / (game.getPurchaseLimit() * game.getHabitTrackingDays());
-        Optional<Advertisement> lastAdvertisement = manufacturerService.getLastAdvertisement(productionParameters.getManufacturer().getId());
-        var intensityIndex = lastAdvertisement.isPresent() ? lastAdvertisement.get().getIntensityIndex() : 0;
-        return productionParameters.getQualityIndex().multiply(qualityWeight)
-            .add(BigDecimal.valueOf(intensityIndex).divide(BigDecimal.valueOf(7), 3, RoundingMode.HALF_UP))
-            .multiply(advertisementWeight)
-            .add(BigDecimal.valueOf(productionParameters.getAssortment())
-                .divide(BigDecimal.valueOf(productionParameters.getProductCount()), 3, RoundingMode.HALF_UP))
-            .multiply(assortmentWeight)
-            .add(BigDecimal.valueOf(habit).multiply(habitWeight))
-            .divide(productionParameters.getPrice(), 6, RoundingMode.HALF_UP).doubleValue();
+    private double calculateValue(Game game, ProductionParameters p, int purchases, int intensity) {
+        double habit = purchases / ((double) game.getPurchaseLimit() * game.getHabitTrackingDays());
+        return EconomicRules.attractiveness(p.getQualityIndex(),game.getQualityWeight(),intensity,
+            game.getAdvertisementWeight(),p.getAssortment(),p.getProductCount(),game.getAssortmentWeight(),
+            habit,game.getHabitWeight(),p.getPrice());
     }
-
 }

@@ -48,7 +48,12 @@ public class GameController {
     @PreAuthorize("hasAuthority('ADMIN')")
     public String createGame(CreateGameDto gameDto, Model model) {
         if (!gameService.existActiveGame()) {
-            gameService.createGame(gameDto);
+            try { gameService.createGame(gameDto); }
+            catch (IllegalArgumentException e) {
+                model.addAttribute("accounts", accountService.getAccountsForNewGame());
+                model.addAttribute("errorMessage", e.getMessage());
+                return "create_game";
+            }
         } else {
             model.addAttribute("accounts", accountService.getAccountsForNewGame());
             model.addAttribute("errorMessage", "Невозможно создать новую игру, поскольку уже есть активная игра.");
