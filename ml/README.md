@@ -21,7 +21,7 @@ ML-модуль не требует миграции БД. В этой ветк�
 
 ```bash
 git fetch origin
-git switch research/economy-v2-hardening
+git switch develop
 cd ml
 python3 -m venv .venv
 source .venv/bin/activate

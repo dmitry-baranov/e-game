@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — research/economy-v2-hardening
+## Unreleased — economy v2 hardening
+
+Исторический снимок: commit `0ef8c22c09c849f7bdbdb049269ee69cd4ca28c7`.
 
 - Репозиторий разделён на backend, ml, docs и infrastructure; старые материалы архивированы, не удалены.
 - ML оформлен как Python package; совместимые CLI и notebook.
