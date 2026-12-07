@@ -23,24 +23,24 @@ ML-модуль не требует миграции БД. В этой ветк�
 git fetch origin
 git switch develop
 cd ml
-python3 -m venv .venv
+python3.15 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 nvidia-smi
 ```
 
-Проверьте драйвер и выберите актуальное CUDA-колесо по https://pytorch.org/get-started/locally/ . RTX 5060 (Blackwell) требует сборки с поддержкой sm_120; пример для Linux при совместимом драйвере:
+Целевое окружение на 2026-12-07: CPython 3.15.2 (обычная GIL-сборка), PyTorch 2.15.0, CUDA 13.2. PyTorch 2.15 поддерживает Python 3.11–3.15, но NumPy 2.5.5 требует Python >=3.12. При проблемах с зависимостями Python 3.15 использовать Python 3.14.10. Для RTX 5060 нужен sm_120 и совместимый драйвер NVIDIA (CUDA 13 требует ветку 580 или новее; предпочтительно актуальный драйвер с поддержкой CUDA 13.2). Проверить https://pytorch.org/blog/pytorch-2-15-release-blog/ и https://pytorch.org/get-started/locally/ . На Linux x86_64 PyPI wheel 2.15.0 использует CUDA 13.2 по умолчанию:
 
 ```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu128
-pip install -r requirements.txt
-pip install -e .
-python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available()); assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0),torch.cuda.get_arch_list()); print(torch.ones(4,device='cuda')+1)"
+python -m pip install torch==2.15.0
+python -m pip install -r requirements.txt
+python -m pip check
+python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available()); assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0),torch.cuda.get_arch_list()); assert 'sm_120' in torch.cuda.get_arch_list() or 'compute_120' in torch.cuda.get_arch_list(); print(torch.ones(4,device='cuda')+1)"
 python -m pytest -q
 pip freeze > artifacts-environment.txt
 ```
 
-Не устанавливать произвольный системный CUDA toolkit до проверки совместимости. Если torch CUDA недоступен, сначала устранить проблему драйвера/колеса. CPU режим полезен для smoke test. Не публиковать окружение с секретами.
+Не устанавливать произвольный системный CUDA toolkit до проверки совместимости. Если torch CUDA недоступен, сначала устранить проблему драйвера/колеса. Для CPU smoke test на Linux без драйвера создать отдельный venv, установить `python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu`, затем `python -m pip install -r requirements.txt`. Все прямые зависимости зафиксированы в pyproject.toml; pip freeze фиксирует транзитивные версии конкретного прогона. Новые версии ещё не проверены запуском на сервере. Не публиковать окружение с секретами.
 
 ## 2. Сбор игр
 

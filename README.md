@@ -27,9 +27,11 @@ EGAME_SOURCE_COMMIT=$(git rev-parse HEAD) docker compose -p e-game-lab -f compos
 
 Для новых экспериментов — market-v6, bots-v9, economy-v2. Данные economy-v1 не смешивать с новыми. Перед массовой генерацией выполнить проверки из backlog и инструкции ML.
 
+PostgreSQL 14.25 оставлен в базовых Compose-файлах только для безопасного доступа к существующим volumes; ветка 14 больше не поддерживается. Для новых тестовых установок предусмотрены отдельные PostgreSQL 19.0 override-файлы с новыми volumes. Порядок перехода: [развёртывание](docs/deployment/README.md#postgresql-19).
+
 ## Разработка и исследование
 
-Java: `cd backend && ./mvnw clean package` (JDK 25; тестовая PostgreSQL). Python: `cd ml`, создать venv, установить совместимый CUDA PyTorch, `pip install -e ".[dev]"`, затем `python -m pytest`. Инструкция: [ml/README.md](ml/README.md).
+Java: `cd backend && ./mvnw clean package` (JDK 25 LTS, Maven 3.10.2, Spring Boot 4.2.0; тестовая PostgreSQL). Python: `cd ml`, CPython 3.15.2, PyTorch 2.15.0 / CUDA 13.2, создать venv, установить совместимое колесо, `pip install -r requirements.txt`, затем `python -m pytest`. Инструкция: [ml/README.md](ml/README.md).
 
 [Границы модулей](docs/architecture/MODULES.md) · [Целевая структура](docs/architecture/STRUCTURE.md) · [Политики и рынки](backend/src/main/java/ru/itis/diploma/experiment/bot/README.md) · [Исследование архитектуры ML](ml/ARCHITECTURE.md) · [Notebook](ml/notebooks/EconoFormer.ipynb) · [Технический backlog](docs/TECHNICAL_BACKLOG.md) · [История изменений](CHANGELOG.md).
 

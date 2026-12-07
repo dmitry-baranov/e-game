@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 — обновление зависимостей
+
+- Spring Boot 4.2.0, Maven 3.10.2, Maven Wrapper JAR 3.3.4, Java 25 LTS сохранён.
+- Python 3.12–3.15 (целевой 3.15.2), PyTorch 2.15.0 / CUDA 13.2, NumPy 2.5.5, psycopg 3.3.9, JupyterLab 4.6.7, matplotlib 3.11.2, pytest 9.2.0, setuptools 84.2.1.
+- PostgreSQL 14.25 для существующих volumes; отдельные overrides PostgreSQL 19.0 и инструкция миграции без удаления данных.
+- Модель и правила игры не изменены. Сборка, CUDA и миграция требуют локальной проверки; результаты не заявлены.
+
 ## Unreleased — economy v2 hardening
 
 Исторический снимок: commit `0ef8c22c09c849f7bdbdb049269ee69cd4ca28c7`.

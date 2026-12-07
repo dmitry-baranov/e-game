@@ -1,0 +1,9 @@
+# Opt-in for new or separately restored databases only; never reuse PG14 data.
+services:
+  experiment-db:
+    image: postgres:19.0-alpine3.24
+    volumes: !override
+      - experiment_postgres19_data:/var/lib/postgresql
+
+volumes:
+  experiment_postgres19_data:
