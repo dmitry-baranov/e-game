@@ -23,6 +23,16 @@ public class StrategyAdvice {
     private Long historyId;
     /** Варианты плана, предложенные игроку. */
     private List<Card> recommendations;
+    private String recommendedKey;
+    private Boolean opening;
+
+    public record Forecast(BigDecimal sales, BigDecimal capitalChange, BigDecimal stock, BigDecimal cashRisk) {
+        public boolean valid() {
+            return sales != null && sales.signum() >= 0 && capitalChange != null &&
+                stock != null && stock.signum() >= 0 && cashRisk != null && cashRisk.signum() >= 0 &&
+                cashRisk.compareTo(BigDecimal.ONE) <= 0;
+        }
+    }
 
     /** Один вариант рекомендованного плана и связанные с ним оценки. */
     @Data
@@ -77,5 +87,6 @@ public class StrategyAdvice {
         private BigDecimal normalCash;
         /** Прогноз денег в оптимистичном сценарии. */
         private BigDecimal highCash;
+        private Forecast forecast;
     }
 }

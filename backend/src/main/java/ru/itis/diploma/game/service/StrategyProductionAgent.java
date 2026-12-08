@@ -18,7 +18,7 @@ public class StrategyProductionAgent {
         BigDecimal perUnit = unitCost(snapshot.baseCost(), card);
         BigDecimal advertising = snapshot.baseAdvertising()
             .multiply(BigDecimal.valueOf(card.getAdvertisingIntensity()))
-            .multiply(BigDecimal.valueOf(card.getAdvertisingDays()));
+            .multiply(BigDecimal.valueOf(card.getAdvertisingDays())).setScale(2, RoundingMode.HALF_UP);
         BigDecimal equipment = snapshot.opened() ? BigDecimal.ZERO : snapshot.powerCost()
             .multiply(BigDecimal.valueOf((capacity + 9) / 10));
         card.setCosts(perUnit.multiply(BigDecimal.valueOf(count)).add(advertising).add(equipment)

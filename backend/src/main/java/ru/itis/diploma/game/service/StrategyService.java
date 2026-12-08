@@ -27,6 +27,11 @@ public class StrategyService {
     private final RecommendationHistoryRepository history;
     private final ObjectMapper mapper;
 
+    @Transactional(readOnly = true)
+    public StrategyAdvice suggest(Long gameId, Long accountId) {
+        return coordinator.recommend(snapshots.snapshot(gameId, accountId), null);
+    }
+
     @Transactional
     public StrategyAdvice recommend(Long gameId, Long accountId, String requestKey, StrategyPlan plan) {
         Manufacturer owner = snapshots.owner(gameId, accountId);

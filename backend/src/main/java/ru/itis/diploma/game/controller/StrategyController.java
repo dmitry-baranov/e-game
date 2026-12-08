@@ -35,9 +35,12 @@ public class StrategyController {
 
     @GetMapping
     public String index(@PathVariable Long gameId, @RequestParam(required = false) Long planId,
+                        @RequestParam(required = false) String refresh,
                         @AuthenticationPrincipal AccountUserDetails user, Model model) {
         page(gameId, user, model);
         model.addAttribute("plan", planId == null ? new StrategyPlan() : service.plan(gameId, account(user), planId));
+        model.addAttribute("advice", service.suggest(gameId, account(user)));
+        if (refresh != null) model.addAttribute("adviceRefreshed", true);
         return "strategies";
     }
 

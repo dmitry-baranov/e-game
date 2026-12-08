@@ -43,7 +43,7 @@
                     <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                 </li>
                 <li class="nav-item">
-                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
+                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                 </li>
             </ul>
         </div>
@@ -187,7 +187,7 @@
                     </#if>
                 </div>
                 <#if game.status != 'FINISHED'>
-                    <div class="col-md-12 my-3"><a class="btn btn-outline-primary" href="/game/${game.id}/strategies">Получить рекомендации и управлять своими сценариями</a>
+                    <div class="col-md-12 my-3"><a class="btn btn-outline-primary" href="/game/${game.id}/strategies">Получить рекомендацию</a>
                         <p>Выбранный курс: ${manufacturer.selectedStrategy!"не выбран"}. Выбор курса не меняет параметры производства.</p></div>
                     <div class="input-group">
                         <button class="btn btn-primary" type="button" id="enterParametersButton"

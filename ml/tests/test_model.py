@@ -2,7 +2,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import torch
-from econoformer.data import encode, split_rows
+from econoformer.data import ACTION, RankPairs, encode, split_rows
+from econoformer.score import Forecaster
 from econoformer.model import EconoFormer
 from econoformer.train import loss_fn
 
@@ -11,25 +12,28 @@ def sample():
        "competitors":[{"price":100,"quality":.5},{"price":200,"quality":.9}],
        "sales":[{"day":9,"sold":3,"produced":5,"stock":8}],"payments":[]}
     a=dict(productCount=100,price=130,quality=.7,assortment=2,
-           advertisingIntensity=0,advertisingDays=0,businessCreditAmount=0,horizonDays=5)
+           advertisingIntensity=0,advertisingDays=0,businessCreditAmount=0,horizonDays=5,capacity=20)
     return s,a
 
 def batch(s,a):
     return {k:v.unsqueeze(0) for k,v in encode(s,a).items()}
 
 def test_permutation_and_empty():
-    s,a=sample()
-    m=EconoFormer().eval()
-    with torch.no_grad():
-        x=m(batch(s,a))
-        s["competitors"].reverse()
-        assert torch.allclose(x,m(batch(s,a)),atol=1e-5)
-        s["competitors"]=[];s["sales"]=[]
-        assert torch.isfinite(m(batch(s,a))).all()
+    for variant in ("full", "action_attention"):
+        s, a = sample()
+        m = EconoFormer(variant=variant).eval()
+        with torch.no_grad():
+            x = m(batch(s, a))
+            s["competitors"].reverse()
+            assert torch.allclose(x, m(batch(s, a)), atol=1e-5)
+            s["competitors"] = []
+            s["sales"] = []
+            assert torch.isfinite(m(batch(s, a))).all()
+
 
 def test_training_all_variants():
     s,a=sample()
-    for variant in ("full","pooled","no_history","no_competitors"):
+    for variant in ("full","pooled","no_history","no_competitors","action_attention"):
         m=EconoFormer(32,variant)
         p=m(batch(s,a))
         assert p.shape==(1,4)
@@ -51,3 +55,44 @@ def test_fifty_participant_game():
     assert b["cmask"].sum().item()==49
     with torch.no_grad():
         assert torch.isfinite(EconoFormer(32).eval()(b)).all()
+
+
+def test_forecaster_loads_weights_and_scores_the_opening(tmp_path):
+    model = EconoFormer(width=32)
+    with torch.no_grad():
+        for index, head in enumerate(model.heads):
+            head.weight.zero_()
+            head.bias.fill_(index + 1)
+    checkpoint = tmp_path / "model.pt"
+    torch.save({"schema_version": 3, "engine_version": "economy-v2",
+                "trained_stages": [False], "config": {"width": 32},
+                "state_dict": model.state_dict(), "mean": torch.zeros(3),
+                "std": torch.ones(3)}, checkpoint)
+    snapshot, action = sample()
+    snapshot["opened"] = False
+    predictions = Forecaster(checkpoint).forecasts(snapshot, [action, action | {"price": 140}])
+    assert len(predictions) == 2
+    assert predictions[0]["sales"] == 1.0
+    assert predictions[0]["net_capital_change"] == 2.0
+    assert predictions[0]["ending_stock"] == 3.0
+
+
+def test_legacy_weights_remain_usable_after_opening(tmp_path):
+    model = EconoFormer(width=32, action_features=len(ACTION) - 1)
+    checkpoint = tmp_path / "legacy.pt"
+    torch.save({"schema_version": 2, "engine_version": "economy-v2",
+                "config": {"width": 32}, "state_dict": model.state_dict(),
+                "mean": torch.zeros(3), "std": torch.ones(3)}, checkpoint)
+    snapshot, action = sample()
+    assert len(Forecaster(checkpoint).forecasts(snapshot, [action])) == 1
+
+
+def test_rank_pairs_compare_plans_within_one_state():
+    snapshot, action = sample()
+    row = {"seed": 1, "state_id": "game:day", "snapshot": snapshot, "action": action,
+           "target": [10, 5, 0, 0]}
+    worse = row | {"action": action | {"price": 110}, "target": [9, 3, 1, 0]}
+    pairs = RankPairs([worse, row])
+    assert len(pairs) == 1
+    winner, _ = pairs[0]
+    assert torch.equal(winner["action"], encode(snapshot, action)["action"])

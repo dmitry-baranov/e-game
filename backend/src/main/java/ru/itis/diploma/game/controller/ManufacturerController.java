@@ -10,8 +10,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import ru.itis.diploma.game.dto.*;
 import ru.itis.diploma.game.model.Game;
+import ru.itis.diploma.game.model.enums.GameStatus;
 import ru.itis.diploma.security.details.AccountUserDetails;
 import ru.itis.diploma.game.service.*;
 import ru.itis.diploma.game.repository.ManufacturerRepository;
@@ -94,6 +96,24 @@ public class ManufacturerController {
         return "define_new_production_params";
     }
 
+    @PostMapping("/game/{id}/strategies/production-form")
+    @PreAuthorize("hasAuthority('USER')")
+    public String previewRecommendedProduction(@PathVariable("id") Long gameId,
+                                               @AuthenticationPrincipal AccountUserDetails user,
+                                               @RequestParam int adviceDay, @RequestParam boolean opening,
+                                               StrategyPlan plan, Model model) {
+        var manufacturer = strategySnapshotService.owner(gameId, user.getAccount().getId());
+        var game = manufacturer.getGame();
+        if (game.getStatus() == GameStatus.FINISHED || game.getCurrentDay() != adviceDay ||
+            opening == manufacturer.isEnteredInitialProductionParameters()) {
+            return "redirect:/game/" + gameId + "/strategies?refresh";
+        }
+        model.addAttribute("game", game);
+        model.addAttribute("manufacturer", manufacturer);
+        model.addAttribute("suggestedPlan", plan);
+        return opening ? "define_initial_production_params" : "define_new_production_params";
+    }
+
     @ResponseBody
     @PreAuthorize("hasAuthority('ADMIN')")
     @GetMapping("/game/{id}/manufacturers-parameters")
@@ -125,6 +145,21 @@ public class ManufacturerController {
         if (!manufacturer.getAccount().getId().equals(user.getAccount().getId()))
             throw new AccessDeniedException("Чужая игра");
         return manufacturerService.getCompetitorsData(id);
+    }
+
+    private StrategyPlan enteredPlan(CommonProductionParameters submitted) {
+        var plan = new StrategyPlan();
+        plan.setProductCount(submitted.getProductCount());
+        plan.setPrice(submitted.getPrice());
+        plan.setQuality(submitted.getQualityIndex());
+        plan.setAssortment(submitted.getAssortment());
+        plan.setAdvertisingDays(submitted.getAdvertisingDays());
+        plan.setAdvertisingIntensity(submitted.getAdvertisingIntensityIndex());
+        if (submitted instanceof InitialProductionParameters initial)
+            plan.setCapacity(initial.getProductionCapacityPerDay());
+        if (submitted instanceof NewProductionParameters next)
+            plan.setBusinessCreditAmount(next.getBusinessCreditAmount());
+        return plan;
     }
 
     private boolean notValidAdvertisingParameters(CommonProductionParameters commonProductionParameters) {

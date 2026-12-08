@@ -31,9 +31,9 @@ class SequenceEncoder(nn.Module):
         return self.norm(self.blocks(z,src_key_padding_mask=~valid)[:,0])
 
 class EconoFormer(nn.Module):
-    def __init__(self, width=64, variant="full"):
+    def __init__(self, width=64, variant="full", action_features=len(ACTION)):
         super().__init__()
-        if width % 4 or variant not in ("full","pooled","no_history","no_competitors"):
+        if width % 4 or variant not in ("full","pooled","no_history","no_competitors","action_attention"):
             raise ValueError("Invalid model configuration")
         self.variant = variant
         self.own = mlp(2*(len(OWN)+2),width,width)
@@ -41,8 +41,9 @@ class EconoFormer(nn.Module):
         self.competitors = SequenceEncoder(2*len(COMP),width,1,False,variant!="pooled")
         self.history = SequenceEncoder(8,width,2,True,variant!="pooled")
         self.fusion = mlp(width*4,width*2,width)
-        self.action = mlp(2*len(ACTION),width,width)
-        self.decoder = mlp(width*2,width*2,width)
+        self.action = mlp(2*action_features,width,width)
+        self.action_attention = nn.MultiheadAttention(width, 4, batch_first=True) if variant == "action_attention" else None
+        self.decoder = mlp(width * (3 if self.action_attention is not None else 2), width*2, width)
         self.heads = nn.ModuleList([nn.Linear(width,1) for _ in range(4)])
     def encode_state(self, b):
         own = self.own(b["own"])
@@ -50,8 +51,26 @@ class EconoFormer(nn.Module):
         comp = self.competitors(b["comp"],b["cmask"]) if self.variant!="no_competitors" else torch.zeros_like(own)
         hist = self.history(b["hist"],b["hmask"]) if self.variant!="no_history" else torch.zeros_like(own)
         return self.fusion(torch.cat([own,market,comp,hist],dim=-1))
-    def score(self, state, action):
-        z = self.decoder(torch.cat([state,self.action(action)],dim=-1))
-        return torch.cat([head(z) for head in self.heads],dim=-1)
-    def forward(self,b):
-        return self.score(self.encode_state(b),b["action"])
+    def competitor_tokens(self, batch):
+        if self.action_attention is None:
+            return None
+        competitors = self.competitors.project(batch["comp"])
+        mask = batch["cmask"]
+        # The stable CLS token keeps an empty opening market valid.
+        tokens = torch.cat([self.competitors.cls.expand(len(competitors), -1, -1), competitors], dim=1)
+        valid = torch.cat([torch.ones_like(mask[:, :1]), mask], dim=1)
+        return tokens, ~valid
+
+    def score(self, state, action, competitors=None):
+        plan = self.action(action)
+        features = [state, plan]
+        if competitors is not None:
+            tokens, mask = competitors
+            context, _ = self.action_attention(plan.unsqueeze(1), tokens, tokens,
+                                               key_padding_mask=mask, need_weights=False)
+            features.append(context[:, 0])
+        z = self.decoder(torch.cat(features, dim=-1))
+        return torch.cat([head(z) for head in self.heads], dim=-1)
+
+    def forward(self, batch):
+        return self.score(self.encode_state(batch), batch["action"], self.competitor_tokens(batch))

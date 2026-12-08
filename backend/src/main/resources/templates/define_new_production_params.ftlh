@@ -33,7 +33,7 @@
                     <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                 </li>
                 <li class="nav-item">
-                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
+                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                 </li>
             </ul>
         </div>
@@ -41,7 +41,9 @@
 </nav>
 
 <div class="container" style="margin: 100px auto auto;">
-    <form class="row g-3 color-rect-border" method="post" action="/game/${game.id}/production-parameters"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
+    <p><a class="btn btn-outline-primary" href="/game/${game.id}/strategies">Получить рекомендацию</a></p>
+    <#if suggestedPlan??><p>Параметры заполнены. Проверьте их и подтвердите запуск или внесите изменения.</p></#if>
+    <form class="row g-3 color-rect-border" method="post" action="/game/${game.id}/production-parameters"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if>
         <h1 style="text-align: center">Определите новые параметры производства</h1>
         <h4 style="margin-top: 25px">Ваш баланс: ${manufacturer.balance} руб.</h4>
         <h4 style="margin-top: 10px">Ваша мощность производства: ${manufacturer.productionCapacityPerDay} ед/сутки</h4>
@@ -50,21 +52,21 @@
             <div class="col-md-3">
                 <label for="productCount" onchange="calculateMaxOfAdvertisingDays()" class="form-label">Количество
                     продукции</label>
-                <input type="number" class="form-control" min="1" name="productCount" id="productCount" value="1">
+                <input type="number" class="form-control" min="1" name="productCount" id="productCount" value="${((suggestedPlan.productCount)!1)?c}">
             </div>
             <div class="col-md-3">
                 <label for="assortment" class="form-label">Ассортимент</label>
-                <input type="number" class="form-control" min="1" name="assortment" id="assortment" value="1">
+                <input type="number" class="form-control" min="1" name="assortment" id="assortment" value="${((suggestedPlan.assortment)!1)?c}">
             </div>
             <div class="col-md-3">
                 <label for="qualityIndex" class="form-label">Индекс качества</label>
                 <input type="number" class="form-control" min="0" max="1" step="any" name="qualityIndex"
                        id="qualityIndex"
-                       value="0">
+                       value="${((suggestedPlan.quality)!0)?c}">
             </div>
             <div class="col-md-3">
                 <label for="price" class="form-label">Цена единицы продукции</label>
-                <input type="number" class="form-control" min="0" step="any" name="price" id="price" value="0">
+                <input type="number" class="form-control" min="0" step="any" name="price" id="price" value="${((suggestedPlan.price)!0)?c}">
             </div>
             <#--            <div class="col-md-6">-->
             <#--                <label for="productionCapacityPerDay" onchange="calculateMaxOfAdvertisingDays()" class="form-label">Мощность-->
@@ -80,13 +82,13 @@
                 <label for="advertisingIntensityIndex" onchange="setZeroAdvertisingDays()" class="form-label">Индекс
                     интенсивности рекламы</label>
                 <input type="number" class="form-control" min="0" max="7" name="advertisingIntensityIndex"
-                       id="advertisingIntensityIndex" value="0">
+                       id="advertisingIntensityIndex" value="${((suggestedPlan.advertisingIntensity)!0)?c}">
             </div>
             <div class="col-md-6">
                 <label for="advertisingDays" onchange="setZeroAdvertisingIntensityIndex()" class="form-label">Количество
                     дней рекламы</label>
                 <input type="number" class="form-control" min="0" max="" name="advertisingDays" id="advertisingDays"
-                       value="0">
+                       value="${((suggestedPlan.advertisingDays)!0)?c}">
             </div>
         </div>
 
@@ -99,8 +101,8 @@
             </div>
             <div class="col-md-6">
                 <label for="businessCreditAmount" class="form-label">Сумма оборотного(бизнес) кредита</label>
-                <input type="number" value="0" class="form-control" step="any" min="0" value="0"
-                       name="businessCreditAmount" id="businessCreditAmount">
+                <input type="number" class="form-control" step="any" min="0"
+                       value="${((suggestedPlan.businessCreditAmount)!0)?c}" name="businessCreditAmount" id="businessCreditAmount">
             </div>
             <div class="col-md-4">
                 <label for="advertisingCost" class="form-label">Затраты на рекламу</label>
@@ -151,7 +153,7 @@
     productionCosts.addEventListener('input', calculateBusinessCreditAmount);
     productionCosts.addEventListener('blur', calculateBusinessCreditAmount);
 
-    var productionCapacityPerDay = ${manufacturer.productionCapacityPerDay};
+    var productionCapacityPerDay = ${manufacturer.productionCapacityPerDay?c};
     // productionCapacityPerDay.addEventListener('input', calculate);
     // productionCapacityPerDay.addEventListener('input', calculateMaxOfAdvertisingDays);
     var advertisingIntensityIndex = document.getElementById('advertisingIntensityIndex');
@@ -203,9 +205,15 @@
         advertisingCost.value = advertisement
         var initialProduction = (Number(productCount.value) * Number(costPrice.value)).toFixed(2)
         productionCosts.value = (Number(advertisement) + Number(initialProduction)).toFixed(2);
-        calculateBusinessCreditAmount()
+        calculateBusinessCreditAmount();
     }
 
+    <#if suggestedPlan??>
+    calculateMaxOfAdvertisingDays();
+    const enteredCredit = businessCreditAmount.value;
+    calculate();
+    businessCreditAmount.value = Math.max(Number(enteredCredit), Number(businessCreditAmount.min)).toString();
+    </#if>
 </script>
 </body>
 </html>

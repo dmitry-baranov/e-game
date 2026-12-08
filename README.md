@@ -29,6 +29,10 @@ EGAME_SOURCE_COMMIT=$(git rev-parse HEAD) docker compose -p e-game-lab -f compos
 
 PostgreSQL 14.25 оставлен в базовых Compose-файлах только для безопасного доступа к существующим volumes; ветка 14 больше не поддерживается. Для новых тестовых установок предусмотрены отдельные PostgreSQL 19.0 override-файлы с новыми volumes. Порядок перехода: [развёртывание](docs/deployment/README.md#postgresql-19).
 
+## Советник игрока
+
+На странице игры выберите «Получить рекомендацию». Советник сам предложит стартовый или очередной производственный план. Кнопка переноса заполнит форму, где параметры можно изменить перед подтверждением. По умолчанию доступны советы по игровым правилам. Для прогнозов EconoFormer подключите обученный checkpoint по [инструкции](ml/README.md#6-советник-в-игре).
+
 ## Разработка и исследование
 
 Java: `cd backend && ./mvnw clean package` (JDK 25 LTS, Maven 3.10.2, Spring Boot 4.2.0; тестовая PostgreSQL). Python: `cd ml`, CPython 3.15.2, PyTorch 2.15.0 / CUDA 13.2, создать venv, установить совместимое колесо, `pip install -r requirements.txt`, затем `python -m pytest`. Инструкция: [ml/README.md](ml/README.md).

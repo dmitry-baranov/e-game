@@ -1,6 +1,8 @@
 package ru.itis.diploma.game.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import freemarker.template.Configuration;
+import ru.itis.diploma.game.dto.StrategyAdvice;
 import org.junit.jupiter.api.Test;
 import ru.itis.diploma.game.dto.StrategyPlan;
 import ru.itis.diploma.game.dto.StrategySnapshot;
@@ -34,11 +36,40 @@ class StrategyTemplateTest {
             var data = new HashMap<String, Object>(Map.of("gameId", 1, "snapshot", snapshot,
                 "owner", owner, "plans", List.of(), "history", List.of(), "requestKey", "request",
                 "plan", new StrategyPlan()));
-            data.put("advice", new StrategyCoordinator(new StrategyMarketAgent(), new StrategyProductionAgent(),
-                new StrategyFinancialAgent()).recommend(snapshot, null));
+            var advice = new StrategyCoordinator(new StrategyMarketAgent(), new StrategyProductionAgent(),
+                new StrategyFinancialAgent(), new EconoFormerClient(new ObjectMapper(), ""), new BigDecimal("0.2"))
+                .recommend(snapshot, null);
+            if (!opened) advice.getRecommendations().getFirst().setForecast(
+                new StrategyAdvice.Forecast(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, new BigDecimal("0.1")));
+            data.put("advice", advice);
             config.getTemplate("strategies.ftlh").process(data, writer);
             assertTrue(writer.toString().contains("Торговые стратегии"));
             assertTrue(writer.toString().contains("Осторожный старт") || opened);
+            if (!opened) {
+                assertTrue(writer.toString().contains("EconoFormer прогнозирует"));
+                assertTrue(writer.toString().contains("Перенести в форму производства"));
+            }
+        }
+    }
+
+    @Test
+    void productionFormsCanBePrefilledAndStayEditable() throws Exception {
+        var config = new Configuration(Configuration.VERSION_2_3_31);
+        config.setClassLoaderForTemplateLoading(getClass().getClassLoader(), "/templates");
+        var plan = new StrategyPlan();
+        plan.setProductCount(123);
+        plan.setPrice(new BigDecimal("17.25"));
+        plan.setCapacity(15);
+        var game = Game.builder().id(1L).baseCostPrice(BigDecimal.TEN)
+            .productPower(BigDecimal.TEN).baseAdvertisementPrice(BigDecimal.ONE).build();
+        var manufacturer = Manufacturer.builder().enteredInitialProductionParameters(true)
+            .balance(BigDecimal.TEN).productionCapacityPerDay(15).build();
+        for (var form : List.of("define_initial_production_params.ftlh", "define_new_production_params.ftlh")) {
+            var writer = new StringWriter();
+            config.getTemplate(form).process(Map.of("game", game, "manufacturer", manufacturer, "suggestedPlan", plan), writer);
+            var html = writer.toString();
+            assertTrue(html.contains("id=\"productCount\" value=\"123\""));
+            assertTrue(html.contains("id=\"price\" value=\"17.25\""));
         }
     }
 

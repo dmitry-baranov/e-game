@@ -16,6 +16,7 @@ dev = ["pytest==9.2.0", "jupyterlab==4.6.7", "matplotlib==3.11.2"]
 econo-export = "econoformer.export:main"
 econo-train = "econoformer.train:main"
 econo-score = "econoformer.score:main"
+econo-serve = "econoformer.serve:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

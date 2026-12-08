@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from torch.utils.data import Dataset
+from . import ENGINE_VERSION, SCHEMA_VERSION
 
 OWN = ("day", "balance", "stock", "capacity", "productCount", "assortment",
        "quality", "price", "advertisingIntensity", "cycleDays", "investmentDebt", "businessDebt", "remainingInvestmentMonths")
@@ -12,7 +13,7 @@ MARKET = ("baseCost", "baseAdvertising", "powerCost", "taxRate", "investmentRate
           "businessRate", "investmentTerm")
 COMP = ("price", "quality", "assortment", "advertisingIntensity")
 ACTION = ("productCount", "price", "quality", "assortment", "advertisingIntensity",
-          "advertisingDays", "businessCreditAmount", "horizonDays")
+          "advertisingDays", "businessCreditAmount", "horizonDays", "capacity")
 TARGETS = ("sales", "net_capital_change", "ending_stock", "cash_zero_risk")
 HISTORY = 7  # existing StrategySnapshot contains only seven observed trading days
 MAX_COMP = 49
@@ -31,13 +32,25 @@ def vector(values):
             missing.append(1.0)
     return np.asarray(numbers + missing, dtype=np.float32)
 
-def encode(snapshot, action):
-    if snapshot.get("opened") is not True:
-        raise ValueError("v1 only supports already opened enterprises")
-    if any(action.get(k) is None for k in ACTION):
-        raise ValueError("missing executed action field")
-    if float(action["horizonDays"]) <= 0:
-        raise ValueError("invalid horizon")
+def encode_action(action, schema_version=SCHEMA_VERSION):
+    fields = ACTION if schema_version == SCHEMA_VERSION else ACTION[:-1]
+    if any(action.get(k) is None for k in fields):
+        raise ValueError("missing action field")
+    encoded = vector(action[k] for k in fields)
+    if encoded[len(fields):].any():
+        raise ValueError("non-numeric action")
+    if float(action["horizonDays"]) <= 0 or (
+        schema_version == SCHEMA_VERSION and float(action["capacity"]) <= 0
+    ):
+        raise ValueError("invalid horizon or capacity")
+    return torch.from_numpy(encoded)
+
+
+def encode(snapshot, action, schema_version=SCHEMA_VERSION):
+    if not isinstance(snapshot.get("opened"), bool):
+        raise ValueError("missing production stage")
+    if schema_version == 2 and not snapshot["opened"]:
+        raise ValueError("schema 2 only supports already opened enterprises")
     day = int(snapshot["day"])
     payments = snapshot.get("payments") or []
     due = [float(p["amount"]) for p in payments
@@ -59,11 +72,10 @@ def encode(snapshot, action):
     for i, r in enumerate(sales, HISTORY - len(sales)):
         hist[i] = vector([day-int(r["day"]), r.get("sold"), r.get("produced"), r.get("stock")])
         hmask[i] = True
-    a = vector([action[k] for k in ACTION])
-    if a[len(ACTION):].any():
-        raise ValueError("non-numeric action")
-    return {k: torch.from_numpy(v) for k, v in
-            dict(own=own, market=market, comp=comp, cmask=cmask, hist=hist, hmask=hmask, action=a).items()}
+    state = {k: torch.from_numpy(v) for k, v in
+             dict(own=own, market=market, comp=comp, cmask=cmask, hist=hist, hmask=hmask).items()}
+    state["action"] = encode_action(action, schema_version)
+    return state
 
 def read_rows(path):
     rows = []
@@ -73,8 +85,8 @@ def read_rows(path):
             if not line.strip():
                 continue
             row = json.loads(line)
-            if row.get("schema_version") != 2 or row.get("engine_version") != "economy-v2":
-                raise ValueError("Unsupported dataset or economic engine version; export fresh v2 data")
+            if row.get("schema_version") != SCHEMA_VERSION or row.get("engine_version") != ENGINE_VERSION:
+                raise ValueError("Unsupported dataset or economic engine version; export fresh schema 3 data")
             if row["decision_id"] in seen:
                 raise ValueError("Duplicate decision ID")
             seen.add(row["decision_id"])
@@ -107,3 +119,35 @@ class BotDataset(Dataset):
     def __getitem__(self, i):
         r = self.rows[i]
         return encode(r["snapshot"], r["action"]), torch.tensor(r["target"], dtype=torch.float32)
+
+class RankPairs(Dataset):
+    """Compare the best observed alternative with the others from the same rollout context."""
+
+    def __init__(self, rows):
+        groups = {}
+        for row in rows:
+            state_id = row.get("state_id")
+            if not isinstance(state_id, str) or not state_id:
+                raise ValueError("Ranking requires alternative rollouts with a shared state_id")
+            groups.setdefault((row["seed"], state_id), []).append(row)
+
+        self.pairs = []
+        for group in groups.values():
+            first = group[0]
+            if any(row["snapshot"] != first["snapshot"] or
+                   row["action"]["horizonDays"] != first["action"]["horizonDays"] for row in group):
+                raise ValueError("Alternatives must have identical snapshots and horizons within a state_id")
+            actions = {tuple(row["action"][field] for field in ACTION) for row in group}
+            if len(actions) != len(group):
+                raise ValueError("A state_id must contain distinct actions for one paired rollout")
+            best = max(group, key=lambda row: row["target"][1])
+            self.pairs.extend((best, row) for row in group if row["target"][1] < best["target"][1])
+        if not self.pairs:
+            raise ValueError("No comparable alternatives with different net capital")
+
+    def __len__(self):
+        return len(self.pairs)
+
+    def __getitem__(self, index):
+        winner, loser = self.pairs[index]
+        return encode(winner["snapshot"], winner["action"]), encode_action(loser["action"])

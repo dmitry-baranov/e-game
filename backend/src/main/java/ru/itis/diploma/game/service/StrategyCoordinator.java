@@ -1,6 +1,6 @@
 package ru.itis.diploma.game.service;
 
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import ru.itis.diploma.game.dto.StrategyAdvice;
 import ru.itis.diploma.game.dto.StrategyPlan;
@@ -10,14 +10,30 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Objects;
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 public class StrategyCoordinator {
     private final StrategyMarketAgent marketAgent;
     private final StrategyProductionAgent productionAgent;
     private final StrategyFinancialAgent financialAgent;
+
+    private final EconoFormerClient econoFormer;
+    private final BigDecimal maxCashRisk;
+
+    public StrategyCoordinator(StrategyMarketAgent marketAgent, StrategyProductionAgent productionAgent,
+                               StrategyFinancialAgent financialAgent, EconoFormerClient econoFormer,
+                               @Value("${strategy.econoformer.max-cash-risk:0.20}") BigDecimal maxCashRisk) {
+        this.marketAgent = marketAgent;
+        this.productionAgent = productionAgent;
+        this.financialAgent = financialAgent;
+        this.econoFormer = econoFormer;
+        if (maxCashRisk.signum() < 0 || maxCashRisk.compareTo(BigDecimal.ONE) > 0)
+            throw new IllegalArgumentException("Порог риска должен быть от 0 до 1");
+        this.maxCashRisk = maxCashRisk;
+    }
 
     public StrategyAdvice recommend(StrategySnapshot snapshot, StrategyPlan personal) {
         var evidence = marketAgent.inspect(snapshot);
@@ -25,6 +41,7 @@ public class StrategyCoordinator {
         result.setGameDay(snapshot.day());
         result.setGeneratedAt(LocalDateTime.now());
         result.setSelectedStrategy(snapshot.selectedStrategy());
+        result.setOpening(!snapshot.opened());
         List<StrategyAdvice.Card> cards = new ArrayList<>();
         if (personal != null) {
             cards.add(card(snapshot, personal, "PERSONAL:" + personal.getId(), personal.getName(),
@@ -46,7 +63,8 @@ public class StrategyCoordinator {
                 "Остаток товара может накапливаться.", evidence));
             boolean expand = evidence.high() != null && snapshot.stock() <= count / 5 &&
                 evidence.high() * Math.max(1, snapshot.cycleDays()) >= count * 0.8;
-            int changed = expand ? count + Math.max(1, count / 5) : Math.max(1, count - Math.max(1, count / 5));
+            int changed = expand ? Math.min(1_000_000, count + Math.max(1, count / 5)) :
+                Math.max(1, count - Math.max(1, count / 5));
             if (changed != count) cards.add(card(snapshot, plan(changed, capacity, snapshot.price(), snapshot.quality(),
                     Math.min(changed, snapshot.assortment()), snapshot.advertisingIntensity(), 0),
                 expand ? "EXPAND" : "PRESERVE", expand ? "Увеличить выпуск" : "Сохранить ликвидность",
@@ -56,8 +74,7 @@ public class StrategyCoordinator {
                     "При высоких продажах товара может не хватить.", evidence));
             if (evidence.cheapestCompetitor() != null && snapshot.price().compareTo(
                 evidence.cheapestCompetitor().price()) > 0) {
-                cards.add(card(snapshot, plan(count, capacity, snapshot.price().multiply(new BigDecimal("0.90"))
-                        .setScale(2, RoundingMode.HALF_UP), snapshot.quality(), snapshot.assortment(),
+                cards.add(card(snapshot, plan(count, capacity, priceBy(snapshot.price(), "0.90"), snapshot.quality(), snapshot.assortment(),
                         snapshot.advertisingIntensity(), 0), "PRICE", "Проверить цену",
                     "Снижение цены на 10% для сравнения с рынком.", "Маржа уменьшается; спрос может не вырасти.", evidence));
             } else if (snapshot.advertisingIntensity() < 7) {
@@ -67,8 +84,87 @@ public class StrategyCoordinator {
                     "Дополнительные затраты без гарантии спроса.", evidence));
             }
         }
-        result.setRecommendations(cards.stream().filter(c -> c != null).limit(3).toList());
+        cards.removeIf(Objects::isNull);
+        var automatic = cards.stream().filter(card -> !card.getKey().startsWith("PERSONAL:")).toList();
+        StrategyAdvice.Card suggested = choose(snapshot, evidence, automatic);
+        var displayed = new ArrayList<>(cards.stream().limit(3).toList());
+        if (suggested != null) {
+            result.setRecommendedKey(suggested.getKey());
+            if (!displayed.contains(suggested)) displayed.add(suggested);
+        }
+        result.setRecommendations(displayed);
         return result;
+    }
+
+    private StrategyAdvice.Card choose(StrategySnapshot snapshot, StrategyMarketAgent.Evidence evidence,
+                                       List<StrategyAdvice.Card> automatic) {
+        if (automatic.isEmpty()) return null;
+        int days = snapshot.opened() ? Math.max(1, snapshot.cycleDays()) : 2;
+        var comparable = new ArrayList<>(automatic.stream().filter(card -> card.getCycleDays() == days).toList());
+        if (snapshot.opened()) {
+            int lower = (int) Math.clamp((long) (days - 1) * snapshot.capacity() + 1, 1, 1_000_000);
+            int upper = (int) Math.min(1_000_000, (long) days * snapshot.capacity());
+            addCandidate(comparable, card(snapshot,
+                plan(lower, snapshot.capacity(), priceBy(snapshot.price(), "0.95"), snapshot.quality(),
+                    Math.min(lower, snapshot.assortment()), 0, 0), "SMALL_BATCH", "Меньше запасов",
+                "Меньшая партия и ниже расходы на рекламу.", "Часть спроса может остаться без товара.", evidence));
+            addCandidate(comparable, card(snapshot,
+                plan(upper, snapshot.capacity(), priceBy(snapshot.price(), "1.10"), snapshot.quality(),
+                    Math.min(upper, snapshot.assortment()), 0, 0), "HIGHER_PRICE", "Выше цена",
+                "Больше выручка с проданной единицы.", "При повышении цены продажи могут снизиться.", evidence));
+            addCandidate(comparable, card(snapshot,
+                plan(snapshot.productCount(), snapshot.capacity(), priceBy(snapshot.price(), "0.90"),
+                    snapshot.quality(), snapshot.assortment(), snapshot.advertisingIntensity(), 0),
+                "LOWER_PRICE", "Ниже цена", "Сниженная цена при прежнем объёме.",
+                "Маржа с единицы станет меньше.", evidence));
+        } else {
+            addCandidate(comparable, start(snapshot, "START_LEAN", "Меньше стартовых затрат", 12, 10, "0.4", 1, 0,
+                "1.6", "Меньше расходов на первую партию.", "Начальные продажи могут быть низкими.", evidence));
+            addCandidate(comparable, start(snapshot, "START_QUALITY", "Качество на старте", 18, 10, "0.8", 3, 1,
+                "1.6", "Более высокое качество и реклама на старте.", "Выше стартовый кредит.", evidence));
+        }
+
+        comparable.removeIf(card -> card.getCycleDays() != days);
+        var forecasts = econoFormer.forecast(snapshot, comparable);
+        if (forecasts.size() == comparable.size() && !forecasts.isEmpty()) {
+            for (int i = 0; i < forecasts.size(); i++) comparable.get(i).setForecast(forecasts.get(i));
+            var byCapital = Comparator.comparing((StrategyAdvice.Card card) -> card.getForecast().capitalChange())
+                .thenComparing(card -> card.getForecast().cashRisk(), Comparator.reverseOrder());
+            return comparable.stream().filter(card -> card.getForecast().cashRisk().compareTo(maxCashRisk) <= 0)
+                .max(byCapital)
+                .orElseGet(() -> {
+                    var lowestRisk = comparable.stream().min(Comparator
+                        .comparing((StrategyAdvice.Card card) -> card.getForecast().cashRisk())
+                        .thenComparing(byCapital.reversed())).orElseThrow();
+                    lowestRisk.setRisk("У всех оценённых планов риск выше ориентира. Выбран план с минимальным прогнозным риском. "
+                        + lowestRisk.getRisk());
+                    return lowestRisk;
+                });
+        }
+        if (!snapshot.opened()) return automatic.getFirst();
+        var baseline = automatic.stream().filter(card -> card.getCycleDays() == days).toList();
+        if (baseline.isEmpty()) {
+            var shortest = automatic.stream().mapToInt(StrategyAdvice.Card::getCycleDays).min().orElseThrow();
+            baseline = automatic.stream().filter(card -> card.getCycleDays() == shortest).toList();
+        }
+        return baseline.stream().min(Comparator
+            .comparing((StrategyAdvice.Card card) -> card.getReserve().subtract(card.getRemaining()).max(BigDecimal.ZERO))
+            .thenComparing(card -> card.getNormalCash(), Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(StrategyAdvice.Card::getCosts)).orElseThrow();
+    }
+
+    private static BigDecimal priceBy(BigDecimal price, String factor) {
+        return price.multiply(new BigDecimal(factor)).setScale(2, RoundingMode.HALF_UP)
+            .max(new BigDecimal("0.01")).min(new BigDecimal("1000000000"));
+    }
+
+    private static void addCandidate(List<StrategyAdvice.Card> candidates, StrategyAdvice.Card card) {
+        if (card != null && candidates.stream().noneMatch(existing ->
+            existing.getProductCount().equals(card.getProductCount()) && existing.getCapacity().equals(card.getCapacity()) &&
+            existing.getPrice().compareTo(card.getPrice()) == 0 && existing.getQuality().compareTo(card.getQuality()) == 0 &&
+            existing.getAssortment().equals(card.getAssortment()) &&
+            existing.getAdvertisingIntensity().equals(card.getAdvertisingIntensity()) &&
+            existing.getAdvertisingDays().equals(card.getAdvertisingDays()))) candidates.add(card);
     }
 
     private StrategyAdvice.Card start(StrategySnapshot s, String key, String name, int count, int capacity,

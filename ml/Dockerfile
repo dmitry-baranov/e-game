@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY src ./src
+RUN python -m pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
+    && python -m pip install --no-cache-dir .
+
+USER 65534
+CMD ["econo-serve", "--host", "0.0.0.0", "--checkpoint", "/weights/model.pt"]
