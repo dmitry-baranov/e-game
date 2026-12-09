@@ -19,5 +19,5 @@ econo-score = "econoformer.score:main"
 econo-serve = "econoformer.serve:main"
 
 [tool.setuptools]
-packages = ["econoformer", "econoformer_v4"]
-package-dir = {econoformer = "src/econoformer", econoformer_v4 = "v4"}
+packages = ["econoformer", "econoformer_v1", "econoformer_v2", "econoformer_v3", "econoformer_v4"]
+package-dir = {econoformer = "src/econoformer", econoformer_v1 = "v1", econoformer_v2 = "v2", econoformer_v3 = "v3", econoformer_v4 = "v4"}

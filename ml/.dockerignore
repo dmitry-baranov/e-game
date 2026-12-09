@@ -2,5 +2,11 @@
 !pyproject.toml
 !src/
 !src/**
+!v1/
+!v1/*.py
+!v2/
+!v2/*.py
+!v3/
+!v3/*.py
 !v4/
 !v4/*.py

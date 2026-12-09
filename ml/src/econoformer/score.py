@@ -18,7 +18,10 @@ class Forecaster:
             raise ValueError("Unsupported checkpoint schema")
         self.stages = saved["trained_stages"] if self.schema_version == SCHEMA_VERSION else [True]
         n_features = len(ACTION) if self.schema_version == SCHEMA_VERSION else len(ACTION) - 1
-        self.model = EconoFormer(**saved["config"], action_features=n_features).to(device)
+        config = dict(saved["config"])
+        if "iql_config" in saved:
+            config.setdefault("version", "v4")
+        self.model = EconoFormer(**config, action_features=n_features).to(device)
         self.model.load_state_dict(saved["state_dict"])
         self.model.eval()
         self.mean = saved["mean"]

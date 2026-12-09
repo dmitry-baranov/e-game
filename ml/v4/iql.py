@@ -6,7 +6,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import Dataset
 from econoformer.data import ACTION, encode
-from econoformer.model import EconoFormer
+from .model import EconoFormer
 
 
 class Transitions(Dataset):

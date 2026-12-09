@@ -170,7 +170,8 @@ def main():
         pair_loaders = [DataLoader(RankPairs(rows), batch_size=args.batch_size, shuffle=i == 0)
                         for i, rows in enumerate((train, val, test))]
     trained_stages = sorted({r["snapshot"]["opened"] for r in train})
-    model=EconoFormer(args.width,args.variant,quantiles=args.quantiles).to(device)
+    model=EconoFormer(args.width,args.variant,quantiles=args.quantiles,
+                       version="v4" if args.iql else None).to(device)
     opt=torch.optim.AdamW(model.parameters(),lr=args.lr)
     agent = agent_opt = transition_loaders = iql_config = None
     if args.iql:
@@ -226,7 +227,7 @@ def main():
         if selection_loss < best:
             best=selection_loss; stale=0
             torch.save({"schema_version":SCHEMA_VERSION,"engine_version":ENGINE_VERSION,
-                        "trained_stages":trained_stages,"objective":args.objective,"config":{"width":args.width,"variant":args.variant,"quantiles":args.quantiles},
+                        "trained_stages":trained_stages,"objective":args.objective,"config":{"width":args.width,"variant":args.variant,"quantiles":args.quantiles,"version":model.version},
                         "state_dict":model.state_dict(),"mean":mean.cpu(),"std":std.cpu(),"epoch":epoch},ckpt)
         else:
             stale+=1
@@ -242,7 +243,7 @@ def main():
     with open(args.data, "rb") as source:
         dataset_hash = hashlib.file_digest(source, "sha256").hexdigest()
     report={"config":vars(args),"dataset_sha256":dataset_hash,"trained_stages":trained_stages,
-            "parameters":sum(p.numel() for p in model.parameters()),"best_epoch":saved["epoch"],
+            "model_version":model.version,"parameters":sum(p.numel() for p in model.parameters()),"best_epoch":saved["epoch"],
             "splits":{name:{"rows":len(r),"seeds":sorted({int(x["seed"]) for x in r})}
                       for name,r in zip(("train","validation","test"),(train,val,test))},
             "history":history,"validation":evaluate(model,loaders[1],device,mean,std),

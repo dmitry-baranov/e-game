@@ -20,4 +20,6 @@ flowchart TD
 - [iql.py](iql.py) — реализация IQL, Q/V/actor и offline-переходов. Устанавливается как пакет `econoformer_v4` вместе с общим `econoformer` через `pip install -e .` из ml.
 - [diagrams/](diagrams/) — исходники Graphviz и готовые SVG полной архитектуры, обучения и IQL.
 
-Общие для версий компоненты остаются в [src/econoformer](../src/econoformer): model.py (в том числе attention и quantile heads из V2/V3), data.py, train.py, score.py, serve.py. Не копируем их в V4. IQL подключается только при выборе гибридного режима обучения или загрузке соответствующего checkpoint. Старый импорт `econoformer.iql` сохранён для совместимости.
+- [model.py](model.py) — собственная реализация MLP, Set/Temporal Attention, Action Cross-Attention и квантильных голов. IQL использует только энкодеры V4, без импортов V1–V3.
+
+Общие инфраструктурные компоненты остаются в [src/econoformer](../src/econoformer): data.py, train.py, score.py, serve.py и выбор версии. Слои модели не разделяются между версиями. IQL подключается только при выборе гибридного режима обучения или загрузке соответствующего checkpoint. Старый импорт `econoformer.iql` сохранён для совместимости.

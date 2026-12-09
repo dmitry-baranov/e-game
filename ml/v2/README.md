@@ -1,5 +1,7 @@
 # V2 — Market Attention
 
+**Код:** [model.py](model.py) — самостоятельная реализация со своими слоями; не импортирует другие версии. Общий формат данных, CLI и API находятся в [src/econoformer](../src/econoformer).
+
 ```mermaid
 flowchart TD
     A[Предприятие и рынок] --> S[State Encoder]
@@ -14,3 +16,5 @@ flowchart TD
 
 
 Статус: следующий этап; код варианта существует, реальные эксперименты не запускались. После завершения V1 обучить из ml: `python train.py --variant no_history --data data/bots.jsonl --out artifacts/v2 --split-seed 42 --validation-only`.
+
+V2 не создаёт temporal encoder. Нулевой четвёртый блок Fusion сохранён для совместимости с прежними no_history checkpoint; неиспользуемые старые history-веса отбрасываются при загрузке.

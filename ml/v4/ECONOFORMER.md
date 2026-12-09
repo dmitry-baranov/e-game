@@ -26,7 +26,7 @@ DTO: [StrategySnapshot.java](../../backend/src/main/java/ru/itis/diploma/game/dt
 
 ## 3. Сеть предсказания
 
-[model.py](../src/econoformer/model.py): ширина по умолчанию 64, 4 attention heads, MLP для предприятия/рынка/действия, один self-attention слой для конкурентов без позиционных embeddings, два слоя истории с позиционными embeddings. Fusion MLP объединяет четыре вектора. Decoder соединяет состояние, действие и (в варианте action_attention) контекст конкурентов.
+[model.py](model.py): ширина по умолчанию 64, 4 attention heads, MLP для предприятия/рынка/действия, один self-attention слой для конкурентов без позиционных embeddings, два слоя истории с позиционными embeddings. Fusion MLP объединяет четыре вектора. Decoder соединяет состояние, действие и (в варианте action_attention) контекст конкурентов.
 
 | Выход | Что означает |
 |---|---|

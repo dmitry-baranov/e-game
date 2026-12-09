@@ -1,5 +1,7 @@
 # V1 — Basic MLP (сейчас)
 
+**Код:** [model.py](model.py) — самостоятельная реализация со своими слоями; не импортирует другие версии. Общий формат данных, CLI и API находятся в [src/econoformer](../src/econoformer).
+
 ```mermaid
 flowchart TD
     E[Предприятие] --> A[MLP]
