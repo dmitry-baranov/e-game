@@ -33,15 +33,16 @@ class SequenceEncoder(nn.Module):
 class EconoFormer(nn.Module):
     def __init__(self, width=64, variant="full", action_features=len(ACTION), quantiles=False):
         super().__init__()
-        if width % 4 or variant not in ("full","pooled","no_history","no_competitors","action_attention"):
+        if width % 4 or variant not in ("basic","full","pooled","no_history","no_competitors","action_attention"):
             raise ValueError("Invalid model configuration")
         self.variant = variant
         self.quantiles = quantiles
         self.own = mlp(2*(len(OWN)+2),width,width)
-        self.market = mlp(2*(len(MARKET)+1),width,width)
-        self.competitors = SequenceEncoder(2*len(COMP),width,1,False,variant!="pooled")
-        self.history = SequenceEncoder(8,width,2,True,variant!="pooled")
-        self.fusion = mlp(width*4,width*2,width)
+        basic = variant == "basic"
+        self.market = mlp(2*(len(MARKET) + (not basic)),width,width)
+        self.competitors = None if basic else SequenceEncoder(2*len(COMP),width,1,False,variant!="pooled")
+        self.history = None if basic else SequenceEncoder(8,width,2,True,variant!="pooled")
+        self.fusion = mlp(width*(2 if basic else 4),width*2,width)
         self.action = mlp(2*action_features,width,width)
         self.action_attention = nn.MultiheadAttention(width, 4, batch_first=True) if variant == "action_attention" else None
         self.decoder = mlp(width * (3 if self.action_attention is not None else 2), width*2, width)
@@ -50,7 +51,14 @@ class EconoFormer(nn.Module):
             self.quantile_head = nn.Linear(width, 9)
     def encode_state(self, b):
         own = self.own(b["own"])
-        market = self.market(b["market"])
+        market_features = b["market"]
+        if self.variant == "basic":
+            # Exclude both the competitor count and its missing-value indicator.
+            n = len(MARKET)
+            market_features = torch.cat((market_features[..., :n],
+                                         market_features[..., n+1:2*n+1]), dim=-1)
+            return self.fusion(torch.cat((own, self.market(market_features)), dim=-1))
+        market = self.market(market_features)
         comp = self.competitors(b["comp"],b["cmask"]) if self.variant!="no_competitors" else torch.zeros_like(own)
         hist = self.history(b["hist"],b["hmask"]) if self.variant!="no_history" else torch.zeros_like(own)
         return self.fusion(torch.cat([own,market,comp,hist],dim=-1))

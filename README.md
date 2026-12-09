@@ -37,6 +37,6 @@ PostgreSQL 14.25 оставлен в базовых Compose-файлах тол�
 
 Java: `cd backend && ./mvnw clean package` (JDK 25 LTS, Maven 3.10.2, Spring Boot 4.2.0; тестовая PostgreSQL). Python: `cd ml`, CPython 3.15.2, PyTorch 2.15.0 / CUDA 13.2, создать venv, установить совместимое колесо, `pip install -r requirements.txt`, затем `python -m pytest`. Инструкция: [ml/README.md](ml/README.md).
 
-[Границы модулей](docs/architecture/MODULES.md) · [Целевая структура](docs/architecture/STRUCTURE.md) · [Политики и рынки](backend/src/main/java/ru/itis/diploma/experiment/bot/README.md) · [Исследование архитектуры ML](ml/ARCHITECTURE.md) · [Notebook](ml/notebooks/EconoFormer.ipynb) · [Технический backlog](docs/TECHNICAL_BACKLOG.md) · [История изменений](CHANGELOG.md).
+[Границы модулей](docs/architecture/MODULES.md) · [Целевая структура](docs/architecture/STRUCTURE.md) · [Политики и рынки](backend/src/main/java/ru/itis/diploma/experiment/bot/README.md) · [Исследование архитектуры ML](ml/ARCHITECTURE.md) · [Notebook](ml/v1/EconoFormer.ipynb) · [Технический backlog](docs/TECHNICAL_BACKLOG.md) · [История изменений](CHANGELOG.md).
 
 Статус исследовательской ветки: изменения экономики и структуры требуют полной проверки Java 25 + PostgreSQL и браузера. Main не изменён.
