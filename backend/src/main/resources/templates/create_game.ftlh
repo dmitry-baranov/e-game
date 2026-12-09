@@ -41,7 +41,7 @@
                         <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                     </li>
                     <li class="nav-item">
-                        <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
+                        <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                     </li>
                 </ul>
             </div>
@@ -51,7 +51,7 @@
     <div class="container-fluid h-custom" style="margin-top: 30px; margin-bottom:650px">
         <div class="row d-flex justify-content-center align-items-center h-100">
             <div class="col-md-8 col-lg-6 col-xl-4 offset-xl-1">
-                <form action="/game" method="post"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
+                <form action="/game" method="post"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if>
                     <div class="d-flex flex-row align-items-center justify-content-center justify-content-lg-start mb-3">
                         <h2 class="fw-normal mb-0 me-3">Да начнется новая игра!</h2>
                     </div>

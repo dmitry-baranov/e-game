@@ -56,7 +56,7 @@
                      class="img-fluid" alt="Sample image">
             </div>
             <div class="col-md-8 col-lg-6 col-xl-4 offset-xl-1">
-                <form action="/sign-in" method="post"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
+                <form action="/sign-in" method="post"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if>
                     <div class="d-flex flex-row align-items-center justify-content-center justify-content-lg-start mb-3">
                         <h2 class="fw-normal mb-0 me-3">Вход в систему</h2>
                     </div>

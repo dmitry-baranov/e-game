@@ -21,8 +21,7 @@
         }
 
         .footer {
-            position: absolute;
-            bottom: 0;
+            position: static;
             width: 100%;
             height: 60px; /* Высота футера */
         }
@@ -42,7 +41,7 @@
                     <a class="nav-link active" aria-current="page" href="/profile">Профиль</a>
                 </li>
                 <li class="nav-item">
-                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
+                    <form method="post" action="/logout"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if><button type="submit" class="nav-link btn btn-link">Выйти</button></form>
                 </li>
             </ul>
         </div>
@@ -128,7 +127,7 @@
                     </div>
 
                     <div class="col-md-4 d-flex justify-content-center">
-                        <form method="post" action="/game/${game.id}/finish"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName?html}" value="${csrfToken.token?html}"></#if>
+                        <form method="post" action="/game/${game.id}/finish"><#if csrfToken??><input type="hidden" name="${csrfToken.parameterName}" value="${csrfToken.token}"></#if>
                             <button id="finishGame" class="btn btn-danger">
                                 Завершить игру
                             </button>
