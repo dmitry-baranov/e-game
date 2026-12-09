@@ -7,7 +7,6 @@ import torch
 
 from .data import ACTION, ENGINE_VERSION, SCHEMA_VERSION, TARGETS, encode, encode_action
 from .model import EconoFormer
-from .iql import IQL
 
 
 class Forecaster:
@@ -27,6 +26,8 @@ class Forecaster:
         self.agent = None
         self.iql_stages = saved.get("iql_trained_stages", [])
         if "iql_config" in saved:
+            from econoformer_v4.iql import IQL
+
             self.agent = IQL(**saved["iql_config"]).to(device)
             self.agent.load_state_dict(saved["iql_state_dict"])
             self.agent.eval()

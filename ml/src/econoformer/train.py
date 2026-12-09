@@ -11,7 +11,6 @@ from torch.utils.data import DataLoader
 from .data import read_rows, split_rows, BotDataset, RankPairs, TARGETS
 from . import SCHEMA_VERSION, ENGINE_VERSION
 from .model import EconoFormer
-from .iql import IQL, Transitions
 
 def move(b,device):
     return {k:v.to(device,non_blocking=True) for k,v in b.items()}
@@ -175,6 +174,8 @@ def main():
     opt=torch.optim.AdamW(model.parameters(),lr=args.lr)
     agent = agent_opt = transition_loaders = iql_config = None
     if args.iql:
+        from econoformer_v4.iql import IQL, Transitions
+
         transition_loaders = [DataLoader(Transitions(r), batch_size=args.batch_size, shuffle=i==0)
                               for i, r in enumerate((train, val, test))]
         reward_scale = max(1., float(np.mean([abs(r["reward"]) for r in transition_loaders[0].dataset.rows])))

@@ -9,7 +9,15 @@ flowchart TD
     O --> P[Рекомендация игроку]
 ```
 
-Добавляем IQL на реальных исторических переходах между решениями. Forecast и IQL обучаются независимо. После фильтра риска Java ранжирует кандидаты по policyScore. Изучаем долгосрочный экономический результат. Полные схемы и формализация — [ARCHITECTURE.md](../ARCHITECTURE.md), [ECONOFORMER.md](../docs/ECONOFORMER.md). Opponent Modeling не добавляем.
+Добавляем IQL на реальных исторических переходах между решениями. Forecast и IQL обучаются независимо. После фильтра риска Java ранжирует кандидаты по policyScore. Изучаем долгосрочный экономический результат. Полные схемы и формализация — [ARCHITECTURE.md](../ARCHITECTURE.md), [ECONOFORMER.md](ECONOFORMER.md). Opponent Modeling не добавляем.
 
 
-Статус: будущий этап, код существует. До V4 сначала проверить V1–V3. Команда: `python train.py --variant action_attention --quantiles --iql --data data/bots.jsonl --out artifacts/v4 --split-seed 42 --validation-only`. Подбор IQL и игровая оценка — [TRAINING.md](../TRAINING.md).
+Статус: гибридная архитектура уже реализована в коде; обучение на реальных данных отложено до завершения V1–V3. До V4 сначала проверить V1–V3. Команда: `python train.py --variant action_attention --quantiles --iql --data data/bots.jsonl --out artifacts/v4 --split-seed 42 --validation-only`. Подбор IQL и игровая оценка — [TRAINING.md](../TRAINING.md).
+
+## Реализация V4
+
+- [ECONOFORMER.md](ECONOFORMER.md) — подробная архитектура, входы/выходы, обучение и API.
+- [iql.py](iql.py) — реализация IQL, Q/V/actor и offline-переходов. Устанавливается как пакет `econoformer_v4` вместе с общим `econoformer` через `pip install -e .` из ml.
+- [diagrams/](diagrams/) — исходники Graphviz и готовые SVG полной архитектуры, обучения и IQL.
+
+Общие для версий компоненты остаются в [src/econoformer](../src/econoformer): model.py (в том числе attention и quantile heads из V2/V3), data.py, train.py, score.py, serve.py. Не копируем их в V4. IQL подключается только при выборе гибридного режима обучения или загрузке соответствующего checkpoint. Старый импорт `econoformer.iql` сохранён для совместимости.

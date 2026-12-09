@@ -54,7 +54,7 @@ DTO: [StrategySnapshot.java](../../backend/src/main/java/ru/itis/diploma/game/dt
 
 ![IQL](diagrams/iql.svg)
 
-[iql.py](../src/econoformer/iql.py) реализует IQL с двумя Q-головами общего action-conditioned encoder, их EMA target network, отдельными V и Gaussian actor (фиксированная дисперсия, signed-log координаты действий). Параметры по умолчанию:
+[iql.py](iql.py) реализует IQL с двумя Q-головами общего action-conditioned encoder, их EMA target network, отдельными V и Gaussian actor (фиксированная дисперсия, signed-log координаты действий). Параметры по умолчанию:
 - gamma=0.99 на игровой день, expectile=0.7, beta=3, EMA tau=0.005, actor_std=0.5.
 - масштаб reward — средний абсолютный reward train, минимум 1; долгосрочный прогноз возвращается в игровых денежных единицах.
 - V-loss: expectile от min(target Q1,Q2)−V(s).
