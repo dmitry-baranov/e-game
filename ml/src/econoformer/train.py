@@ -128,6 +128,8 @@ def main():
     ap.add_argument("--objective", choices=["policy", "forecast", "rank"], default="policy",
                     help="policy is direct recommendation; forecast/rank are legacy research baselines")
     ap.add_argument("--version", choices=["v1","v2","v3","v4"], help="direct policy version")
+    ap.add_argument("--weight-decay",type=float,default=.01, help="AdamW regularization for direct policies")
+    ap.add_argument("--uniform-weights",action="store_true",help="ordinary BC baseline (V1–V3)")
     ap.add_argument("--risk-penalty", type=float, default=2.0)
     ap.add_argument("--policy-temperature", type=float, default=1.0)
     ap.add_argument("--iql", action="store_true", help="train an independent offline IQL policy alongside forecast")
@@ -152,6 +154,10 @@ def main():
         ap.error("invalid IQL hyperparameters")
     if not np.isfinite(args.risk_penalty) or args.risk_penalty < 0 or not np.isfinite(args.policy_temperature) or args.policy_temperature <= 0:
         ap.error("invalid policy risk penalty or temperature")
+    if not np.isfinite(args.weight_decay) or args.weight_decay < 0:
+        ap.error("weight decay must be finite and nonnegative")
+    if args.uniform_weights and (args.objective != "policy" or args.iql or args.version == "v4"):
+        ap.error("uniform weights are for supervised direct policies V1–V3")
     if args.objective != "policy" and args.version is not None:
         ap.error("--version is for direct policy training")
     if args.objective == "policy" and args.iql and args.version not in (None, "v4"):
@@ -285,3 +291,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

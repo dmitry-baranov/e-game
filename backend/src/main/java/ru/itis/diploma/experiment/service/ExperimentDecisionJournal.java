@@ -68,7 +68,7 @@ public class ExperimentDecisionJournal {
             log.setPolicy(policy);
             log.setOutcome(outcome);
             String snapshotJson = mapper.writeValueAsString(snapshot);
-            String actionJson = mapper.writeValueAsString(decision.action());
+            String actionJson = mapper.writeValueAsString(decision.mlAction() == null ? decision.action() : decision.mlAction());
             log.setSnapshotJson(snapshotJson);
             log.setProposedActionJson(actionJson);
             return logs.save(log);
@@ -89,3 +89,4 @@ public class ExperimentDecisionJournal {
         cycle.setDecisionLogId(decision.getId());
     }
 }
+

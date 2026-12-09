@@ -145,7 +145,7 @@ public class StrategyCoordinator {
             .max(new BigDecimal("0.01")).min(new BigDecimal("1000000000"));
     }
 
-    private static boolean validPlan(StrategySnapshot s, EconoFormerClient.Action a) {
+    public static boolean validPlan(StrategySnapshot s, EconoFormerClient.Action a) {
         if (a == null || a.productCount() == null || a.capacity() == null || a.price() == null ||
             a.quality() == null || a.assortment() == null || a.advertisingIntensity() == null ||
             a.advertisingDays() == null || a.businessCreditAmount() == null || a.horizonDays() == null)
@@ -216,3 +216,4 @@ public class StrategyCoordinator {
         return c;
     }
 }
+

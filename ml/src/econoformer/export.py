@@ -68,6 +68,7 @@ JOIN LATERAL (
       AND d.trade_date > c.start_date AND d.trade_date <= c.end_date
 ) daily ON true
 WHERE s.engine_version='economy-v2' AND r.status='COMPLETED' AND s.mode='COLLECT' AND l.outcome='ACCEPTED'
+  AND NOT ('ML_V1' = ANY(string_to_array(regexp_replace(coalesce(s.config_json::jsonb->>'policyMix',''), '[[:space:]]', '', 'g'), ',')))
   AND c.complete AND c.expected_days > 0 AND c.expected_days=c.observed_days
   AND daily.observed_balances=c.expected_days
   AND p.start_date=l.decision_day AND c.start_date=l.decision_day
@@ -114,3 +115,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

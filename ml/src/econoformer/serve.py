@@ -1,5 +1,6 @@
 """Serve a trained EconoFormer checkpoint on the internal game network."""
 import argparse
+import hashlib
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -21,7 +22,7 @@ def forecast_payload(p):
     }
 
 
-def handler_for(forecaster):
+def handler_for(forecaster, checkpoint_sha256=None):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             self.request.settimeout(5)
@@ -57,6 +58,9 @@ def handler_for(forecaster):
                 return
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            if checkpoint_sha256:
+                self.send_header("X-EconoFormer-Checkpoint-SHA256", checkpoint_sha256)
+                self.send_header("X-EconoFormer-Version", getattr(forecaster, "version", "forecast"))
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -74,9 +78,12 @@ def main():
     torch.set_num_threads(1)
     saved = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
     forecaster = (Recommender if saved.get("policy_format") == 1 else Forecaster)(args.checkpoint, args.device)
-    with HTTPServer((args.host, args.port), handler_for(forecaster)) as server:
+    with open(args.checkpoint, "rb") as f:
+        checkpoint_sha256 = hashlib.file_digest(f, "sha256").hexdigest()
+    with HTTPServer((args.host, args.port), handler_for(forecaster, checkpoint_sha256)) as server:
         server.serve_forever()
 
 
 if __name__ == "__main__":
     main()
+

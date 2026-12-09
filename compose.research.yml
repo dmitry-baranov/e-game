@@ -1,0 +1,37 @@
+# Separate research database and Grafana; no production database access.
+services:
+  research-db:
+    image: postgres:19.0
+    environment:
+      POSTGRES_DB: research
+      POSTGRES_USER: research
+      POSTGRES_PASSWORD: ${EGAME_RESEARCH_PASSWORD:?Set EGAME_RESEARCH_PASSWORD}
+      GRAFANA_DB_PASSWORD: ${EGAME_GRAFANA_DB_PASSWORD:?Set EGAME_GRAFANA_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5438:5432"
+    volumes:
+      - research_data:/var/lib/postgresql
+      - ./infrastructure/research/init-db.sh:/docker-entrypoint-initdb.d/01-research.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U research -d research"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  grafana:
+    image: grafana/grafana:12.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${EGAME_GRAFANA_ADMIN_PASSWORD:?Set EGAME_GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GRAFANA_DB_PASSWORD: ${EGAME_GRAFANA_DB_PASSWORD:?Set EGAME_GRAFANA_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infrastructure/research/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/research/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      research-db:
+        condition: service_healthy
+volumes:
+  research_data:
+  grafana_data:

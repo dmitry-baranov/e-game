@@ -1,0 +1,703 @@
+{
+  "uid": "econoformer-v1-research",
+  "title": "EconoFormer V1 — Research",
+  "tags": [
+    "ml",
+    "v1",
+    "research"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": false,
+  "timezone": "browser",
+  "templating": {
+    "list": [
+      {
+        "name": "study",
+        "label": "Study",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "econo-research"
+        },
+        "query": "SELECT DISTINCT study FROM research_points ORDER BY study",
+        "definition": "SELECT DISTINCT study FROM research_points ORDER BY study",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "training_run",
+        "label": "Training Run",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "econo-research"
+        },
+        "query": "SELECT DISTINCT run FROM research_points WHERE study = ${study:sqlstring} AND kind='training' ORDER BY run",
+        "definition": "SELECT DISTINCT run FROM research_points WHERE study = ${study:sqlstring} AND kind='training' ORDER BY run",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "feature",
+        "label": "Feature",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "econo-research"
+        },
+        "query": "SELECT DISTINCT metric FROM research_points WHERE study = ${study:sqlstring} AND kind='histogram' ORDER BY metric",
+        "definition": "SELECT DISTINCT metric FROM research_points WHERE study = ${study:sqlstring} AND kind='histogram' ORDER BY metric",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "dataset_group",
+        "label": "Dataset Group",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "econo-research"
+        },
+        "query": "SELECT DISTINCT series FROM research_points WHERE study = ${study:sqlstring} AND kind='histogram' ORDER BY series",
+        "definition": "SELECT DISTINCT series FROM research_points WHERE study = ${study:sqlstring} AND kind='histogram' ORDER BY series",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "game_run",
+        "label": "Game Run",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "econo-research"
+        },
+        "query": "SELECT DISTINCT run FROM research_points WHERE study = ${study:sqlstring} AND kind='gameplay' ORDER BY run",
+        "definition": "SELECT DISTINCT run FROM research_points WHERE study = ${study:sqlstring} AND kind='gameplay' ORDER BY run",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Train / Validation Loss — по эпохам",
+      "description": "Оси: номер эпохи и weighted SmoothL1; не прибыль.",
+      "type": "barchart",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT x::int::text AS \"epoch\",max(value) FILTER(WHERE series='train') AS \"Train\",max(value) FILTER(WHERE series='validation') AS \"Validation\" FROM research_points WHERE study = ${study:sqlstring} AND kind='training' AND run=${training_run:sqlstring} GROUP BY x ORDER BY x",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Распределение признака",
+      "description": "",
+      "type": "barchart",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT round(x::numeric,4)::text AS \"bin center\",value AS \"count\" FROM research_points WHERE study = ${study:sqlstring} AND kind='histogram' AND metric=${feature:sqlstring} AND series=${dataset_group:sqlstring} ORDER BY x",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Пропуски в данных",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT metric AS \"feature\",value AS \"missing fraction\" FROM research_points WHERE study = ${study:sqlstring} AND kind='missing' AND series=${dataset_group:sqlstring} ORDER BY value DESC",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Выбросы по IQR",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT metric AS \"feature\",value AS \"outlier fraction\" FROM research_points WHERE study = ${study:sqlstring} AND kind='outliers' AND series=${dataset_group:sqlstring} ORDER BY value DESC",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Корреляция с приростом капитала за день",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT metric AS \"feature\",value AS \"Pearson r\" FROM research_points WHERE study = ${study:sqlstring} AND kind='correlation' AND series=${dataset_group:sqlstring} ORDER BY abs(value) DESC",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 6,
+      "title": "Покрытие политик в данных",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT series AS \"group / bot policy\",value AS \"decisions\" FROM research_points WHERE study = ${study:sqlstring} AND kind='coverage' ORDER BY series",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Сравнение моделей: единый normalized MAE",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT run,series AS \"split / method\",value AS \"MAE\" FROM research_points WHERE study = ${study:sqlstring} AND kind='evaluation' AND metric='normalized_log_mae' ORDER BY series,value",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Ошибки выходов в исходных единицах",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT metric AS \"parameter / metric\",series AS \"split / stage / method\",value FROM research_points WHERE study = ${study:sqlstring} AND kind='native_error' AND run=${training_run:sqlstring} ORDER BY metric,series",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 9,
+      "title": "Игровой результат — чистый капитал",
+      "description": "",
+      "type": "barchart",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT series AS \"policy\",max(value) FILTER(WHERE metric='mean_capital') AS \"mean\",max(value) FILTER(WHERE metric='median_capital') AS \"median\",max(value) FILTER(WHERE metric='p10_capital') AS \"P10\" FROM research_points WHERE study = ${study:sqlstring} AND kind='gameplay' AND run=${game_run:sqlstring} GROUP BY series ORDER BY \"mean\" DESC",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 10,
+      "title": "Игровой риск и отказы",
+      "description": "",
+      "type": "barchart",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT series AS \"policy\",max(value) FILTER(WHERE metric='cash_risk_day_rate') AS \"cash risk days\",max(value) FILTER(WHERE metric='refusal_rate') AS \"refusals\" FROM research_points WHERE study = ${study:sqlstring} AND kind='gameplay' AND run=${game_run:sqlstring} GROUP BY series ORDER BY series",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 11,
+      "title": "Статусы игр — проверка полноты",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT run,series AS \"status\",value AS \"count\" FROM research_points WHERE study = ${study:sqlstring} AND kind='game_status' ORDER BY run,series",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 12,
+      "title": "Игровые сравнения моделей",
+      "description": "",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 45,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT run,metric,value FROM research_points WHERE study = ${study:sqlstring} AND kind='gameplay_summary' ORDER BY run,metric",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "orientation": "auto",
+        "stacking": "none",
+        "showValue": "never"
+      }
+    },
+    {
+      "id": 13,
+      "title": "Конфигурации hyperparameter tuning",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "econo-research"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "econo-research"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT run,max(value) FILTER(WHERE metric='width') AS \"width\",max(value) FILTER(WHERE metric='lr') AS \"lr\",max(value) FILTER(WHERE metric='batch_size') AS \"batch_size\",max(value) FILTER(WHERE metric='weight_decay') AS \"weight_decay\",max(value) FILTER(WHERE metric='risk_penalty') AS \"risk_penalty\",max(value) FILTER(WHERE metric='policy_temperature') AS \"policy_temperature\",max(value) FILTER(WHERE metric='seed') AS \"seed\",max(value) FILTER(WHERE metric='uniform_weights') AS \"uniform_weights\" FROM research_points WHERE study = ${study:sqlstring} AND kind='config' GROUP BY run ORDER BY run",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  }
+}

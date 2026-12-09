@@ -1,0 +1,16 @@
+services:
+  experiment-app:
+    environment:
+      EGAME_MODEL_URL: http://experiment-econoformer:8090
+    depends_on:
+      experiment-econoformer:
+        condition: service_started
+  experiment-econoformer:
+    build: ./ml
+    volumes:
+      - type: bind
+        source: ${EGAME_MODEL_CHECKPOINT:?Set EGAME_MODEL_CHECKPOINT}
+        target: /weights/model.pt
+        read_only: true
+        bind:
+          create_host_path: false

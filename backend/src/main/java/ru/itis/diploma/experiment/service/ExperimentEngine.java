@@ -227,8 +227,10 @@ public class ExperimentEngine {
      * @param version сохранённая версия политик серии
      * @return предложение вместе с контекстом последующего применения
      */
-    private ProposedDecision propose(Manufacturer player, StrategySnapshot view, int index, String version) {
-        BotDecision decision = botDecisions.decide(player, view, index, version);
+    private ProposedDecision propose(Manufacturer player, StrategySnapshot view, int index, ExperimentSeries group) {
+        BotDecision decision = "ML_V1".equals(player.getSelectedStrategy())
+            ? botDecisions.decideEvaluation(player, view, index, group.getPolicyVersion(), group.getConfigJson())
+            : botDecisions.decide(player, view, index, group.getPolicyVersion());
         return new ProposedDecision(player, view, decision, index);
     }
 
@@ -250,14 +252,14 @@ public class ExperimentEngine {
             var player = players.get(i);
             Long accountId = player.getAccount().getId();
             StrategySnapshot view = views.get(accountId);
-            proposed.add(propose(player, view, i, group.getPolicyVersion()));
+            proposed.add(propose(player, view, i, group));
         }
         for (var choice : proposed) {
             BotDecisionLog decisionLog = journal.logDecision(run, choice.player(), choice.view(), choice.decision(),
                 "ACCEPTED");
             var initial = new InitialProductionParameters();
             copy(choice.decision().action(), initial);
-            initial.setProductionCapacityPerDay(10 + choice.index() % 5);
+            initial.setProductionCapacityPerDay(choice.decision().mlAction() == null ? 10 + choice.index() % 5 : choice.decision().mlAction().capacity());
             Long accountId = choice.player().getAccount().getId();
             ProductionParameters cycle = manufacturerService.defineInitialProductionParameters(
                 initial, accountId, game);
@@ -341,7 +343,7 @@ public class ExperimentEngine {
             if (skipRepeated && journal.unchangedAfterSkip(run, player, view)) {
                 continue;
             }
-            proposed.add(propose(player, view, i, group.getPolicyVersion()));
+            proposed.add(propose(player, view, i, group));
         }
         for (ProposedDecision choice : proposed) {
             applyProduction(run, group, game, choice);
@@ -391,14 +393,15 @@ public class ExperimentEngine {
         BigDecimal baseCost = game.getBaseCostPrice();
         BigDecimal creditMultiplier = BigDecimal.valueOf(80);
         BigDecimal creditLimit = baseCost.multiply(creditMultiplier);
-        if (!decision.hasBudget() || shortfall.compareTo(creditLimit) > 0) {
+        BigDecimal requestedCredit = decision.mlAction() == null ? shortfall : decision.mlAction().businessCreditAmount();
+        if (!decision.hasBudget() || requestedCredit.compareTo(creditLimit) > 0 || requestedCredit.compareTo(shortfall) < 0) {
             journal.logDecision(run, player, choice.view(), choice.decision(), "CREDIT_SKIP");
             run.setCreditSkips(run.getCreditSkips() + 1);
             return;
         }
         var next = new NewProductionParameters();
         copy(plan, next);
-        next.setBusinessCreditAmount(shortfall);
+        next.setBusinessCreditAmount(requestedCredit);
         var decisionLog = journal.logDecision(run, player, choice.view(), choice.decision(),
             "ACCEPTED");
         var cycle = manufacturerService.defineNewProductionParameters(next, player.getAccount().getId(), game);
@@ -461,3 +464,4 @@ public class ExperimentEngine {
         pair.invalidate(runs.findByPairId(pair.getId()));
     }
 }
+

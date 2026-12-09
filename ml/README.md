@@ -6,6 +6,8 @@
 
 Историческая архитектура, в которой Java генерировала варианты, а модель их оценивала: [архив Action Evaluator](archive/action-evaluator/README.md). Не входит в действующую архитектуру.
 
+[Исследовательский контур V1: notebooks, подбор, gameplay и Grafana](v1/RESEARCH.md).
+
 ## 1. Установка на сервере RTX 5060 8 GB
 
 Из корня репозитория:
@@ -93,3 +95,4 @@ snapshot.json — объект с snapshot и необязательным maxCa
 Устаревшие forecast/rank оставлены отдельными экспериментальными методами: --objective forecast или --objective rank, econo-score --forecast. Они не используются Java для рекомендации.
 
 Проверка в играх и сравнение моделей описаны в TRAINING.md. Реальных результатов обучения пока нет.
+

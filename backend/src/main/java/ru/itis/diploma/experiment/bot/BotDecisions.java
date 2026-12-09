@@ -24,6 +24,8 @@ public class BotDecisions {
 
     private final BotPolicies policies;
     private final ObjectMapper mapper;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ru.itis.diploma.game.service.EconoFormerClient econoFormer;
 
     /**
      * Вычисляет решение по снимку, полученному до хода, и не раскрывает политике
@@ -37,7 +39,31 @@ public class BotDecisions {
      */
     public BotDecision decide(Manufacturer player, StrategySnapshot view, int index, String version) {
         String policy = player.getSelectedStrategy();
+        if ("ML_V1".equals(policy)) throw new IllegalStateException("ML_V1 требует закреплённого checkpoint");
         return policies.decide(view, policy, index, version);
+    }
+
+    /** Only an explicit evaluation series may use this path; no heuristic fallback. */
+    public BotDecision decideEvaluation(Manufacturer player, StrategySnapshot view, int index,
+                                         String version, String configJson) {
+        if (!"ML_V1".equals(player.getSelectedStrategy())) return decide(player, view, index, version);
+        final String hash;
+        try { hash = mapper.readTree(configJson).path("modelSha256").asText(); }
+        catch (JsonProcessingException e) { throw new IllegalStateException("Invalid evaluation config", e); }
+        if (!hash.matches("[a-f0-9]{64}") || econoFormer == null || !econoFormer.enabled())
+            throw new IllegalStateException("ML_V1 checkpoint/service not configured");
+        var result = econoFormer.recommendPinned(view, BigDecimal.ONE, hash);
+        if (result == null || !ru.itis.diploma.game.service.StrategyCoordinator.validPlan(view, result.action()))
+            throw new IllegalStateException("ML_V1 returned no valid action");
+        var a = result.action();
+        var plan = new ru.itis.diploma.game.dto.CommonProductionParameters();
+        plan.setProductCount(a.productCount());
+        plan.setPrice(a.price());
+        plan.setQualityIndex(a.quality());
+        plan.setAssortment(a.assortment());
+        plan.setAdvertisingIntensityIndex(a.advertisingIntensity());
+        plan.setAdvertisingDays(a.advertisingDays());
+        return new BotDecision(plan, null, true, a);
     }
 
     /**
@@ -83,3 +109,4 @@ public class BotDecisions {
     }
 
 }
+

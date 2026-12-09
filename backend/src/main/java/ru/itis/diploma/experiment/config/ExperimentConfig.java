@@ -25,6 +25,8 @@ public class ExperimentConfig {
     private long seed = 42;
     private int maxAttempts = 0;
     private String mode = "COLLECT";
+    /** SHA-256 pinned at series creation; only used for ML_V1 evaluation. */
+    private String modelSha256;
     private String policyMix = String.join(",", BotPolicies.NAMES);
     private String marketMix = String.join(",", ExperimentScenarios.MARKETS);
 
@@ -77,6 +79,7 @@ public class ExperimentConfig {
         }
 
         Set<String> allowedPolicies = new HashSet<>(Arrays.asList(BotPolicies.NAMES));
+        allowedPolicies.add("ML_V1");
         Set<String> seenPolicies = new HashSet<>();
         for (String policy : policies()) {
             if (!allowedPolicies.contains(policy) || !seenPolicies.add(policy)) {
@@ -84,6 +87,8 @@ public class ExperimentConfig {
             }
         }
 
+        if (seenPolicies.contains("ML_V1") && (modelSha256 == null || !modelSha256.matches("[a-f0-9]{64}")))
+            throw new IllegalArgumentException("Для ML_V1 укажите SHA-256 checkpoint");
         Set<String> seenMarkets = new HashSet<>();
         for (String market : markets()) {
             if (!ExperimentScenarios.supportsMarket(market) || !seenMarkets.add(market)) {
@@ -105,3 +110,4 @@ public class ExperimentConfig {
         }
     }
 }
+

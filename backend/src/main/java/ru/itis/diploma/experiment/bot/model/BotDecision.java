@@ -8,4 +8,10 @@ import ru.itis.diploma.game.dto.CommonProductionParameters;
  * @param reorderPoint при таком остатке или больше адаптивная политика ждёт; null, если она не проверяет запас
  * @param hasBudget хватает ли бюджета политики хотя бы на минимальную партию
  */
-public record BotDecision(CommonProductionParameters action, Integer reorderPoint, boolean hasBudget) {}
+public record BotDecision(CommonProductionParameters action, Integer reorderPoint, boolean hasBudget,
+                          ru.itis.diploma.game.service.EconoFormerClient.Action mlAction) {
+    public BotDecision(CommonProductionParameters action, Integer reorderPoint, boolean hasBudget) {
+        this(action, reorderPoint, hasBudget, null);
+    }
+}
+

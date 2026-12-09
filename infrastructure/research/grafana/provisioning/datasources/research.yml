@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: EconoFormer Research
+    uid: econo-research
+    type: postgres
+    access: proxy
+    url: research-db:5432
+    user: grafana_reader
+    jsonData:
+      database: research
+      sslmode: disable
+      postgresVersion: 1600
+    secureJsonData:
+      password: $GRAFANA_DB_PASSWORD
+    editable: false

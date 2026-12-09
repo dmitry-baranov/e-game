@@ -1,6 +1,7 @@
 """Train direct policies V1–V4 from factual game decisions."""
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,7 @@ def policy_epoch(model, loader, device, stats, scale, args, optimizer=None):
             per_row = (error * mask).sum(-1) / mask.sum(-1)
             w = weights(y, b["action"][:, ACTION.index("horizonDays")], scale,
                         args.risk_penalty, args.policy_temperature)
+            if args.uniform_weights: w = torch.ones_like(w)
             loss = (w * per_row).sum() / w.sum()
             if not torch.isfinite(loss):
                 raise RuntimeError("Non-finite policy loss")
@@ -53,6 +55,7 @@ def fit(args, train, val, test, device):
     version = args.version or ("v4" if args.iql else "v3" if args.quantiles else
                               "v1" if args.variant == "basic" else
                               "v2" if args.variant == "no_history" else "v3")
+    started = time.monotonic()
     stats = fit_action_stats(train)
     scale = max(1., float(np.mean([abs(r["target"][1]) / r["action"]["horizonDays"] for r in train])))
     parts = (train, val) if args.validation_only else (train, val, test)
@@ -73,10 +76,10 @@ def fit(args, train, val, test, device):
         iql_config = dict(width=args.width, variant="action_attention", reward_scale=reward_scale,
                           gamma=args.gamma, expectile=args.expectile, beta=args.beta)
         agent = IQL(**iql_config).to(device)
-        opt = torch.optim.AdamW((p for p in agent.parameters() if p.requires_grad), lr=args.lr)
+        opt = torch.optim.AdamW((p for p in agent.parameters() if p.requires_grad), lr=args.lr, weight_decay=args.weight_decay)
     else:
         policy = make_policy(version, args.width).to(device)
-        opt = torch.optim.AdamW(policy.parameters(), lr=args.lr)
+        opt = torch.optim.AdamW(policy.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     if version in ("v3", "v4"):
         auxiliary = EconoFormer(args.width, "action_attention", quantiles=True, version=version).to(device)
         aux_opt = torch.optim.AdamW(auxiliary.parameters(), lr=args.lr)
@@ -142,7 +145,8 @@ def fit(args, train, val, test, device):
     torch.save(saved, out / "model.pt")
     with open(args.data, "rb") as source:
         dataset_hash = hashlib.file_digest(source, "sha256").hexdigest()
-    report = dict(config=vars(args), model_version=version, best_epoch=best_epoch, trained_stages=stages,
+    report = dict(environment={"torch":str(torch.__version__),"numpy":np.__version__,"device":str(device)},
+                  elapsed_seconds=time.monotonic()-started,config=vars(args), model_version=version, best_epoch=best_epoch, trained_stages=stages,
                   dataset_sha256=dataset_hash, history=history,
                   parameters=sum(p.numel() for p in model.parameters() if p.requires_grad),
                   splits={name: {"rows":len(rows), "seeds":sorted({int(r["seed"]) for r in rows})}
@@ -159,3 +163,4 @@ def fit(args, train, val, test, device):
             report["auxiliary_test"] = evaluate(auxiliary, loaders[2], device, mean, std)
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["validation" if args.validation_only else "test"], indent=2), flush=True)
+

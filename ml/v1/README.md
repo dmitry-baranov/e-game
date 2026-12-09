@@ -12,3 +12,8 @@ econo-train --version v1 --data data/bots.jsonl --out artifacts/v1 --validation-
 ```
 
 [Общая архитектура](../ARCHITECTURE.md) · [Обучение](../TRAINING.md)
+
+
+## Исследовательский контур
+
+[Пошаговый план: EDA, обучение, tuning, оценка в игре и Grafana](RESEARCH.md).

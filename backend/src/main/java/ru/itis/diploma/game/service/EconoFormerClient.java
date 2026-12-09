@@ -33,6 +33,11 @@ public class EconoFormerClient {
     }
 
     public Recommendation recommend(StrategySnapshot snapshot, BigDecimal maxCashRisk) {
+        return recommendPinned(snapshot, maxCashRisk, null);
+    }
+
+    /** Evaluation requires the exact immutable V1 checkpoint. */
+    public Recommendation recommendPinned(StrategySnapshot snapshot, BigDecimal maxCashRisk, String sha256) {
         if (!enabled()) return null;
         try {
             var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(3))
@@ -40,8 +45,12 @@ public class EconoFormerClient {
                 .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(new PolicyRequest(snapshot, maxCashRisk))))
                 .build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() == 200)
+            if (response.statusCode() == 200) {
+                if (sha256 != null && (!sha256.equals(response.headers().firstValue("X-EconoFormer-Checkpoint-SHA256").orElse("")) ||
+                    !"v1".equals(response.headers().firstValue("X-EconoFormer-Version").orElse(""))))
+                    throw new IllegalStateException("Checkpoint ML_V1 не совпадает с закреплённым SHA-256");
                 return mapper.readValue(response.body(), Recommendation.class);
+            }
             log.debug("EconoFormer ответил HTTP {}", response.statusCode());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -59,3 +68,4 @@ public class EconoFormerClient {
                          Integer advertisingIntensity, Integer advertisingDays, BigDecimal businessCreditAmount,
                          Integer horizonDays, Integer capacity) {}
 }
+

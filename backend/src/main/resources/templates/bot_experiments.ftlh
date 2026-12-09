@@ -25,7 +25,7 @@
 </ul></details></fieldset><fieldset><legend>Политики ботов</legend>
 <label>Политики ботов (через запятую, по умолчанию все доступные; между играми состав чередуется)<br>
 <textarea name="policyMix" rows="5" maxlength="1200" required>${config.policyMix?html}</textarea></label><br>
-<details><summary>Все ${policyNames?size} политик и их смысл</summary><p>Когда для стратегии пока нет нужной истории, она сохраняет допустимый текущий план. Предпросмотр ниже показывает состав ближайших игр.</p><ul><#list policyNames as name><li><code>${name?html}</code> — ${policyDescriptions[name]?html}</li></#list></ul></details></fieldset>
+<label>SHA-256 модели (только для отдельной оценки ML_V1)<input name="modelSha256" value="${(config.modelSha256!'')?html}" maxlength="64"></label><p class="muted">Для оценки допишите ML_V1 в список политик и укажите SHA-256. Серия не попадёт в обучающий экспорт.</p><details><summary>Все ${policyNames?size} политик и их смысл</summary><p>Когда для стратегии пока нет нужной истории, она сохраняет допустимый текущий план. Предпросмотр ниже показывает состав ближайших игр.</p><ul><#list policyNames as name><li><code>${name?html}</code> — ${policyDescriptions[name]?html}</li></#list></ul></details></fieldset>
 <div class="actions"><button type="button" onclick="preview()">Предпросмотр пяти игр</button><button type="submit">Запустить серию</button></div>
 </form><p id="error" role="alert"></p><div class="table-wrap"><table><thead><tr><th>№</th><th>Seed</th><th>Рынок</th><th>Боты</th><th>Дни</th><th>Себестоимость</th><th>Спрос / бюджет</th><th>Политики</th></tr></thead><tbody id="preview"></tbody></table></div>
 <h2>Последние серии</h2><ul id="series"></ul><p><a href="/admin/bot-analytics">Все серии с фильтрами и результатами →</a></p>
@@ -50,3 +50,4 @@ async function preview(){
  }
 }
 </#noparse></script></body></html>
+
