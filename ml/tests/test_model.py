@@ -183,7 +183,7 @@ def test_stage1_training_and_holdout(tmp_path, monkeypatch):
     reports = []
     for seed, validation_only in ((1, True), (2, False)):
         out = tmp_path / f"stage1-{seed}"
-        argv = ["train.py", "--data", str(data), "--out", str(out), "--variant", "basic",
+        argv = ["train.py", "--data", str(data), "--out", str(out), "--variant", "basic", "--objective", "forecast",
                 "--device", "cpu", "--width", "16", "--batch-size", "4", "--epochs", "1",
                 "--seed", str(seed), "--split-seed", "42"]
         if validation_only:
@@ -243,3 +243,85 @@ def test_version_models_are_independent_and_legacy_weights_load():
     assert isinstance(agent.q, V4)
     assert isinstance(agent.v, V4)
     assert isinstance(agent.actor, V4)
+
+
+def test_direct_policies_train_and_recommend(tmp_path, monkeypatch):
+    import json
+    from econoformer import ENGINE_VERSION, SCHEMA_VERSION
+    from econoformer.train import main
+    from econoformer.score import Recommender
+    from econoformer.data import encode_state
+
+    snapshot, action = sample()
+    snapshot["capacity"] = 20
+    data = tmp_path / "games.jsonl"
+    rows = []
+    for seed in range(12):
+        for opened in (False, True):
+            state = snapshot | {"opened": opened}
+            rows.append(dict(schema_version=SCHEMA_VERSION, engine_version=ENGINE_VERSION,
+                             seed=seed, decision_id=seed*2+opened, decision_day=10,
+                             snapshot=state, action=action | {"price": 120+seed},
+                             target=[10.+seed, 20.*seed, 2., float(seed%2)],
+                             transition_version=1, next_day=17, next_snapshot=None,
+                             terminal=True, reward=20.*seed))
+    data.write_text("\n".join(json.dumps(row) for row in rows))
+    assert "action" not in encode_state(snapshot)
+    for version in ("v1", "v2", "v3", "v4"):
+        out = tmp_path / version
+        monkeypatch.setattr(sys, "argv", ["train.py", "--data", str(data), "--out", str(out),
+            "--version", version, "--device", "cpu", "--width", "16", "--batch-size", "4",
+            "--epochs", "1", "--validation-only"])
+        main()
+        model = Recommender(out / "model.pt")
+        for opened in (False, True):
+            result = model.recommend(snapshot | {"opened": opened}, 1.)
+            plan = result["action"]
+            assert set(plan) == set(ACTION)
+            assert plan["horizonDays"] == (plan["productCount"]+plan["capacity"]-1)//plan["capacity"]
+            assert plan["capacity"] == 20
+            assert (result["forecast"] is None) == (version in ("v1", "v2"))
+        if version in ("v3", "v4"):
+            assert model.recommend(snapshot, 0.)["action"] is None
+        assert "test" not in json.loads((out / "report.json").read_text())
+
+
+def test_direct_http_contract_and_v1_ignores_competitors(tmp_path):
+    import json
+    from econoformer.policy import fit_action_stats, make_policy
+    from econoformer.score import Recommender
+    from econoformer.serve import handler_for
+    from http.server import HTTPServer
+    from threading import Thread
+    from urllib.request import Request, urlopen
+    from urllib.error import HTTPError
+    s, a = sample()
+    s["capacity"] = 20
+    policy = make_policy("v1", 16)
+    path = tmp_path / "v1.pt"
+    torch.save(dict(schema_version=3, engine_version="economy-v2", policy_format=1,
+                    model_version="v1", width=16, trained_stages=[True],
+                    action_stats=fit_action_stats([{"snapshot": s, "action": a}]),
+                    policy_state_dict=policy.state_dict()), path)
+    model = Recommender(path)
+    left = model.recommend(s)
+    assert left == model.recommend(s | {"competitors": [{"price": 999}], "sales": []})
+    with HTTPServer(("127.0.0.1", 0), handler_for(model)) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/recommend"
+            def request(payload):
+                return urlopen(Request(url, data=json.dumps(payload).encode(),
+                                       headers={"Content-Type": "application/json"}))
+            with request({"snapshot": s}) as response:
+                assert json.load(response) == left
+            try:
+                request({"snapshot": s, "actions": [a]})
+            except HTTPError as ex:
+                assert ex.code == 422
+            else:
+                raise AssertionError("Candidates must not be accepted")
+        finally:
+            server.shutdown()
+            worker.join()

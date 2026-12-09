@@ -92,3 +92,14 @@ class EconoFormer(nn.Module):
 
     def forward(self, batch):
         return self.score(self.encode_state(batch), batch["action"], self.competitor_tokens(batch))
+
+
+class PolicyNetwork(EconoFormer):
+    """Direct state-to-plan policy, no action input."""
+    def __init__(self, width=64):
+        super().__init__(width, "action_attention")
+        del self.action, self.decoder, self.heads, self.action_attention
+        self.policy_head = nn.Linear(width, len(ACTION) - 1)  # horizon derives from count/capacity
+
+    def forward(self, batch):
+        return self.policy_head(self.encode_state(batch))

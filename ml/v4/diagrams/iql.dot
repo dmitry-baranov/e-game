@@ -1,11 +1,3 @@
-digraph IQL {
- graph [rankdir=TB,bgcolor="#ffffff",pad=.25,ranksep=.38,fontname="DejaVu Sans",label="IQL: потоки обучения",labelloc=t,fontsize=20];
- node [shape=box,style="rounded,filled",color="#94a3b8",fillcolor="#f1f5f9",fontname="DejaVu Sans",fontsize=11,margin=".15,.1"];
- edge [color="#64748b",arrowsize=.7];
- row [label="Переход (s,a,r,s',Δt,done)"];
- {rank=same; q [label="Q₁, Q₂(s,a)",fillcolor="#dbeafe"]; tq [label="EMA target Q",fillcolor="#dbeafe"]; v [label="V(s), V(s')",fillcolor="#ede9fe"]; actor [label="Actor μ(s)",fillcolor="#fef3c7"];}
- row->q; row->tq; row->v; row->actor; q->tq [label="EMA"];
- {rank=same; td [label="TD target\nr + γ^Δt (1−done)V(s')"]; ex [label="Expectile loss\nmin target Q − V(s)"]; aw [label="Weighted imitation\nexp(β advantage) × NLL"];}
- v->td; row->td; td->q [style=dashed,label="loss"]; tq->ex; v->ex; ex->aw; actor->aw; row->aw;
- infer [label="Inference: оценить допустимые действия\npolicyScore + strategicValue",fillcolor="#dcfce7"]; actor->infer; q->infer;
-}
+digraph G {
+rankdir=TB; node [shape=box,style=rounded,fontname="DejaVu Sans"]; 
+s [label="Offline (s, a, r, s', elapsed, terminal)"]; q [label="Twin Q(s,a)"]; tq [label="Target Q (EMA)"]; v [label="V(s): expectile"]; y [label="r / scale + gamma^elapsed V(s')"]; a [label="Actor π(s): weighted BC"]; i [label="Inference: actor mean only"]; s->q; s->v; s->y; q->tq; tq->v; v->y; y->q [label="TD target"]; tq->a; v->a; s->a; a->i; }

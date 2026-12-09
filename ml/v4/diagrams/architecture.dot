@@ -1,14 +1,3 @@
-digraph EconoFormer {
- graph [rankdir=TB,bgcolor="#ffffff",pad=.25,nodesep=.28,ranksep=.42,fontname="DejaVu Sans",label="EconoFormer: гибридная архитектура",labelloc=t,fontsize=20];
- node [shape=box,style="rounded,filled",color="#94a3b8",fillcolor="#f1f5f9",fontname="DejaVu Sans",fontsize=11,margin=".15,.1"];
- edge [color="#64748b",arrowsize=.7];
- {rank=same; own [label="Предприятие\n30 признаков"]; market [label="Рынок\n16 признаков"]; comp [label="До 49 конкурентов\n49 × 8 + маска"]; history [label="7 дней истории\n7 × 8 + маска"];}
- {rank=same; mlp1 [label="MLP",fillcolor="#dbeafe"]; mlp2 [label="MLP",fillcolor="#dbeafe"]; set [label="Set Attention",fillcolor="#ede9fe"]; time [label="Temporal Transformer",fillcolor="#ede9fe"];}
- own->mlp1; market->mlp2; comp->set; history->time;
- state [label="Fusion MLP\nState vector (64)",fillcolor="#e0f2fe"]; mlp1->state; mlp2->state; set->state; time->state;
- action [label="Java: допустимый план\n9 параметров × 2"]; cross [label="Action MLP + Cross-Attention\nк токенам конкурентов",fillcolor="#ede9fe"]; action->cross; comp->cross; state->cross;
- {rank=same; point [label="Forecast: 4 выхода",fillcolor="#dcfce7"]; quant [label="Quantiles: 9 выходов\n3 цели × P10/P50/P90",fillcolor="#dcfce7"]; iql [label="IQL: независимые сети\nQ(s,a), actor π(a|s)",fillcolor="#fef3c7"];}
- cross->point; cross->quant; state->iql [style=dashed,label="та же схема признаков"]; action->iql;
- decision [label="Java: фильтр cashRisk\nранжирование по policyScore",fillcolor="#e0f2fe"]; point->decision; quant->decision [style=dashed,label="информация"]; iql->decision;
- player [label="Рекомендация игроку\nподтверждение вручную",fillcolor="#dcfce7"]; decision->player;
-}
+digraph G {
+rankdir=TB; node [shape=box, style=rounded, fontname="DejaVu Sans"]; 
+s [label="Company + market + competitors + 7-day history"]; e [label="MLP + Set + Temporal Transformer"]; a [label="IQL Actor: state → action"]; d [label="Decode and enforce action constraints"]; f [label="Optional forecast of this plan only\nQuantiles + cash risk"]; r [shape=diamond,label="Risk acceptable?"]; j [label="Java validation → player"]; n [label="No recommendation"]; s->e->a->d->f->r; r->j [label="yes"]; r->n [label="no"]; }

@@ -145,22 +145,22 @@ assert len(seeds) >= 3 and counts[False] and counts[True]
 PY
 
 ml_run econo-train --data "data/$mac_run.jsonl" \
-    --out "artifacts/$mac_run/action_attention" \
-    --device cpu --variant action_attention --objective forecast \
+    --out "artifacts/$mac_run/v1" \
+    --device cpu --version v1 \
     --width 32 --batch-size 64 --epochs 1 --seed 42
 
-export EGAME_MODEL_CHECKPOINT="$PWD/ml/artifacts/$mac_run/action_attention/model.pt"
+export EGAME_MODEL_CHECKPOINT="$PWD/ml/artifacts/$mac_run/v1/model.pt"
 test -s "$EGAME_MODEL_CHECKPOINT"
-test -s "ml/artifacts/$mac_run/action_attention/report.json"
+test -s "ml/artifacts/$mac_run/v1/report.json"
 chmod a+r "$EGAME_MODEL_CHECKPOINT"
 
-ml_run python - "artifacts/$mac_run/action_attention/report.json" <<'PY'
+ml_run python - "artifacts/$mac_run/v1/report.json" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as file:
     report = json.load(file)
 print("Этапы в train:", report["trained_stages"])
 assert set(report["trained_stages"]) == {False, True}
-assert report["test"]["n"] > 0
+assert report["splits"]["test"]["rows"] > 0
 PY
 ```
 
@@ -182,33 +182,31 @@ game_ml exec -T econoformer python - <<'PY'
 import json
 from urllib.request import Request, urlopen
 
-action = dict(productCount=20, price=12, quality=.5, assortment=2,
-              advertisingIntensity=0, advertisingDays=0, businessCreditAmount=0,
-              horizonDays=2, capacity=10)
 for opened in (False, True):
     snapshot = {"day": 8 if opened else 0, "opened": opened,
                 "balance": 100 if opened else None, "capacity": 10 if opened else None}
-    data = json.dumps({"snapshot": snapshot, "actions": [action, dict(action, price=13)]}).encode()
-    request = Request("http://127.0.0.1:8090/forecast", data=data,
+    data = json.dumps({"snapshot": snapshot, "maxCashRisk": .2}).encode()
+    request = Request("http://127.0.0.1:8090/recommend", data=data,
                       headers={"Content-Type": "application/json"})
     with urlopen(request, timeout=5) as response:
-        values = json.load(response)
-    assert len(values) == 2
-    assert all(set(item) == {"sales", "capitalChange", "stock", "cashRisk"} for item in values)
-    assert all(0 <= item["cashRisk"] <= 1 for item in values)
-    print("Прогноз получен", "после открытия" if opened else "для первого хода")
+        result = json.load(response)
+    plan = result["action"]
+    assert plan is not None and result["forecast"] is None
+    assert plan["horizonDays"] == (plan["productCount"] + plan["capacity"] - 1)//plan["capacity"]
+    if opened: assert plan["capacity"] == 10
+    print("План получен", plan)
 PY
 ```
 
 Под игроком проверь следующие сценарии.
 
-1. **Первый ход.** На неоткрытом предприятии снова получи рекомендацию. Ожидается текст «EconoFormer прогнозирует» и четыре оценки. В логах Python должен быть `POST /forecast` с 200. Проверь перенос параметров и запуск только после подтверждения игроком.
-2. **Следующий ход.** Запусти игровые дни под администратором, заверши текущий цикл и при необходимости поставь торговлю на паузу. Под игроком обнови совет. При наличии хотя бы двух допустимых вариантов одинаковой длительности Java должна получить прогноз. Проверь, что старый совет после смены дня не переносится как актуальный, а собственные параметры по-прежнему можно ввести вручную.
-3. **Запасной режим.** Выполни `game_ml stop econoformer` и обнови совет. Должна появиться рекомендация по правилам вместо ошибки. Запусти сервис обратно командой `game_ml start econoformer` и проверь возвращение прогноза. Если после открытия всё ещё видны правила, сверяй логи. Возможные причины — мало допустимых вариантов на одном горизонте, другой checkpoint или ошибка запроса.
+1. **Первый ход.** Получи рекомендацию на неоткрытом предприятии. Ожидается карточка «Рекомендация EconoFormer» без численного прогноза для V1. В Python — POST /recommend 200. Проверь перенос параметров и запуск только после подтверждения игроком.
+2. **Следующий ход.** Заверши цикл и обнови совет. Java должна получить один готовый план. Сверь параметры HTTP-ответа и карточки. Если бюджет не позволяет план, корректен отказ без кандидатов Java. Проверь, что старый совет не переносится как актуальный.
+3. **Недоступность модели.** Выполни `game_ml stop econoformer`, обнови совет. Ожидается явный отказ без подмены правилами. Запусти `game_ml start econoformer` и проверь восстановление. Для отдельных тестов rules baseline запускай обычный `game` без URL ML.
 
 ## 5. Прогони тесты и варианты модели
 
-Юнит-тесты Python используют тот же образ, что и сервис, и проверяют все пять архитектур, загрузку весов и подготовку пар для ранжирования.
+Юнит-тесты Python используют тот же образ, что и сервис, и проверяют четыре прямые архитектуры и старые прогнозные варианты, загрузку весов и подготовку пар для ранжирования.
 
 ```bash
 docker run --rm --user 0:0 --mount "type=bind,src=$PWD/ml,dst=/work,readonly" \
@@ -232,26 +230,25 @@ docker run --rm --network "${game_project}_default" \
     sh -ec 'cp -R /src /tmp/egame-backend && cd /tmp/egame-backend && mvn -B clean test'
 ```
 
-Для проверки сменных моделей обучи на одинаковых данных и seed ещё четыре одноэпоховых checkpoint. Каждый вывод сохраняется отдельно.
+Для технической проверки этапов обучи V2–V4 на тех же данных и seed отдельно. V4 требует полных transitions в экспорте, V3/V4 могут отклонить план по прогнозному риску.
 
 ```bash
-for variant in full pooled no_history no_competitors; do
-    ml_run econo-train --data "data/$mac_run.jsonl" --out "artifacts/$mac_run/$variant" \
-        --device cpu --variant "$variant" --objective forecast --width 32 --batch-size 64 --epochs 1 --seed 42 || break
-    chmod a+r "ml/artifacts/$mac_run/$variant/model.pt"
+for version in v2 v3 v4; do
+    ml_run econo-train --data "data/$mac_run.jsonl" --out "artifacts/$mac_run/$version" \
+        --device cpu --version "$version" --width 32 --batch-size 64 --epochs 1 --seed 42 || break
+    chmod a+r "ml/artifacts/$mac_run/$version/model.pt"
 done
 
-# Проверить хотя бы одно переключение, например на full.
-export EGAME_MODEL_CHECKPOINT="$PWD/ml/artifacts/$mac_run/full/model.pt"
+export EGAME_MODEL_CHECKPOINT="$PWD/ml/artifacts/$mac_run/v2/model.pt"
 test -s "$EGAME_MODEL_CHECKPOINT"
 game_ml up -d --force-recreate econoformer
 ```
 
-После переключения повтори HTTP-проверку и запрос совета. Веса каждого варианта загружаются в один и тот же сервис. Для возврата на `action_attention` укажи исходный путь и пересоздай `econoformer` той же командой.
+Повтори HTTP-проверку (для V3/V4 возможен отказ по риску и есть forecast). Для возврата на V1 укажи исходный model.pt и пересоздай сервис.
 
 ### Граница текущего прогона
 
-- `--objective rank` требует альтернативных прогонов из одного состояния. Обычный `COLLECT` подходит для `--objective forecast`. Код ранжирования можно проверить на синтетических парах схемы 3. В каждой паре должны совпадать `seed`, `state_id`, `snapshot` и `action.horizonDays`; действия и результаты различаются. Группы должны попасть в train, validation и test. Автоматическое ветвление игрового состояния ещё предстоит реализовать. Синтетика подтверждает работу кода, реальное качество совета проверяется уже на игровых альтернативах.
+- `--objective rank` требует альтернативных прогонов из одного состояния. Обычный `COLLECT` подходит для прямого `--objective policy` (по умолчанию) и диагностического forecast. Код ранжирования можно проверить на синтетических парах схемы 3. В каждой паре должны совпадать `seed`, `state_id`, `snapshot` и `action.horizonDays`; действия и результаты различаются. Группы должны попасть в train, validation и test. Автоматическое ветвление игрового состояния ещё предстоит реализовать. Синтетика подтверждает работу кода, реальное качество совета проверяется уже на игровых альтернативах.
 - CatBoost, Ridge, TabM и TabICLv2 пока описаны как будущие сравнения. Разворачиваем реализованные варианты EconoFormer и Java-советник на правилах.
 
 Для отдельной технической проверки `rank` можно создать маленький искусственный набор из реальных снимков, подставив условные результаты. Такие отчёты маркируй как синтетические.
@@ -288,7 +285,7 @@ ml_run econo-train --data "data/$mac_run-rank-synthetic.jsonl" \
 
 - SHA, версия macOS и Docker Compose, архитектура контейнеров и адреса обоих контуров.
 - ID серии, количество завершённых игр, экспортированных циклов, первых ходов и уникальных seed.
-- Варианты, для которых получены `model.pt` и `report.json`, итог Java/Python-тестов и отдельно результат сценариев «старт», «следующий ход», «перенос в форму», «запасной режим» и «смена весов».
+- Варианты, для которых получены `model.pt` и `report.json`, итог Java/Python-тестов и отдельно результат сценариев «старт», «следующий ход», «перенос в форму», «недоступность модели» и «смена весов».
 - Если есть блокер, приведи точную команду или URL, первую значимую ошибку и результаты попыток восстановления. Пароли, DSN, cookies и полные env-файлы в отчёт не включай.
 - После проверки можно оставить оба контура запущенными или остановить через `game_ml stop` и `lab stop`. Тестовые базы и результаты сохрани для следующего прогона.
 

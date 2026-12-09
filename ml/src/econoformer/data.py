@@ -46,7 +46,7 @@ def encode_action(action, schema_version=SCHEMA_VERSION):
     return torch.from_numpy(encoded)
 
 
-def encode(snapshot, action, schema_version=SCHEMA_VERSION):
+def encode_state(snapshot, schema_version=SCHEMA_VERSION):
     if not isinstance(snapshot.get("opened"), bool):
         raise ValueError("missing production stage")
     if schema_version == 2 and not snapshot["opened"]:
@@ -74,6 +74,12 @@ def encode(snapshot, action, schema_version=SCHEMA_VERSION):
         hmask[i] = True
     state = {k: torch.from_numpy(v) for k, v in
              dict(own=own, market=market, comp=comp, cmask=cmask, hist=hist, hmask=hmask).items()}
+    state["opened"] = torch.tensor(snapshot["opened"], dtype=torch.bool)
+    return state
+
+
+def encode(snapshot, action, schema_version=SCHEMA_VERSION):
+    state = encode_state(snapshot, schema_version)
     state["action"] = encode_action(action, schema_version)
     return state
 

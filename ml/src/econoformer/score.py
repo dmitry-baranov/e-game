@@ -10,7 +10,7 @@ from .model import EconoFormer
 
 
 class Forecaster:
-    def __init__(self, checkpoint, device="cpu"):
+    def __init__(self, checkpoint, device="cpu", include_agent=True):
         self.device = device
         saved = torch.load(checkpoint, map_location=device, weights_only=True)
         self.schema_version = saved["schema_version"]
@@ -28,7 +28,7 @@ class Forecaster:
         self.std = saved["std"]
         self.agent = None
         self.iql_stages = saved.get("iql_trained_stages", [])
-        if "iql_config" in saved:
+        if include_agent and "iql_config" in saved:
             from econoformer_v4.iql import IQL
 
             self.agent = IQL(**saved["iql_config"]).to(device)
@@ -81,6 +81,48 @@ class Forecaster:
         return response
 
 
+class Recommender:
+    """Direct state-to-action inference; optional forecast explains only that action."""
+    def __init__(self, checkpoint, device="cpu"):
+        from .policy import make_policy
+        self.device = device
+        saved = torch.load(checkpoint, map_location=device, weights_only=True)
+        if (saved.get("policy_format") != 1 or saved["schema_version"] != SCHEMA_VERSION
+                or saved["engine_version"] != ENGINE_VERSION):
+            raise ValueError("Train a direct policy checkpoint first")
+        self.stages = saved["trained_stages"]
+        self.stats = saved["action_stats"]
+        self.version = saved["model_version"]
+        if self.version == "v4":
+            from econoformer_v4.iql import IQL
+            self.policy = IQL(**saved["iql_config"]).to(device)
+            self.policy.load_state_dict(saved["iql_state_dict"])
+        else:
+            self.policy = make_policy(self.version, saved["width"]).to(device)
+            self.policy.load_state_dict(saved["policy_state_dict"])
+        self.policy.eval()
+        self.auxiliary = Forecaster(checkpoint, device, include_agent=False) if "state_dict" in saved else None
+
+    @torch.inference_mode()
+    def recommend(self, snapshot, max_cash_risk=.2):
+        from .data import encode_state
+        from .policy import INDICES, decode_plan
+        if not 0 <= max_cash_risk <= 1:
+            raise ValueError("Invalid risk limit")
+        if snapshot.get("opened") not in self.stages:
+            raise ValueError("Unsupported production stage")
+        b = {k: v.unsqueeze(0).to(self.device) for k,v in encode_state(snapshot).items()}
+        if self.version == "v4":
+            logs = self.policy.recommend(b)[0, list(INDICES)]
+        else:
+            logs = self.policy(b)[0] * self.stats["std"] + self.stats["mean"]
+        plan = decode_plan(logs.cpu().numpy(), snapshot, self.stats["bounds"])
+        forecast = self.auxiliary.forecasts(snapshot, [plan])[0] if self.auxiliary else None
+        if forecast is not None and forecast["cash_zero_risk"] > max_cash_risk:
+            return {"action": None, "forecast": forecast, "reason": "risk_limit_exceeded"}
+        return {"action": plan, "forecast": forecast, "reason": None}
+
+
 def score_candidates(checkpoint, snapshot, actions, device="cpu"):
     if not actions:
         return []
@@ -91,11 +133,14 @@ def score_candidates(checkpoint, snapshot, actions, device="cpu"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True)
-    parser.add_argument("--input", required=True, help="JSON with snapshot and actions")
+    parser.add_argument("--input", required=True, help="JSON with snapshot; actions only for explicit diagnostic mode")
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--forecast", action="store_true", help="Legacy forecast diagnostic")
     args = parser.parse_args()
     request = json.loads(Path(args.input).read_text(encoding="utf-8"))
-    results = score_candidates(args.checkpoint, request["snapshot"], request["actions"], args.device)
+    results = (score_candidates(args.checkpoint, request["snapshot"], request["actions"], args.device)
+               if args.forecast else Recommender(args.checkpoint, args.device).recommend(
+                   request["snapshot"], request.get("maxCashRisk", .2)))
     print(json.dumps(results, indent=2, ensure_ascii=False, allow_nan=False))
 
 

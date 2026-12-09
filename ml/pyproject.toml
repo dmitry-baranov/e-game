@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "egame-econoformer"
-version = "0.2.0"
-description = "Economic action evaluation research for e-game"
+version = "0.3.0"
+description = "Direct economic policy research for e-game"
 requires-python = ">=3.12,<3.16"
 dependencies = ["torch==2.15.0", "numpy==2.5.5", "psycopg[binary]==3.3.9"]
 

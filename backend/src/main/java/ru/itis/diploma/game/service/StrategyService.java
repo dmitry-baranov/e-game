@@ -19,7 +19,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class StrategyService {
     private static final Set<String> COURSES = Set.of("CAUTIOUS", "AFFORDABLE", "QUALITY",
-        "HOLD", "PRESERVE", "EXPAND", "PRICE", "PROMOTE");
+        "HOLD", "PRESERVE", "EXPAND", "PRICE", "PROMOTE", "ML_POLICY");
     private final StrategySnapshotService snapshots;
     private final StrategyCoordinator coordinator;
     private final ManufacturerRepository manufacturers;
@@ -45,7 +45,7 @@ public class StrategyService {
         StrategySnapshot snapshot = snapshots.snapshot(gameId, accountId);
         if (plan != null) validate(plan, snapshot);
         StrategyAdvice advice = coordinator.recommend(snapshot, plan);
-        if (snapshot.opened() && owner.getSelectedCourseProductCount() != null &&
+        if (advice.getCourseMismatch() == null && snapshot.opened() && owner.getSelectedCourseProductCount() != null &&
             (!owner.getSelectedCourseProductCount().equals(snapshot.productCount()) ||
                 owner.getSelectedCoursePrice().compareTo(snapshot.price()) != 0 ||
                 owner.getSelectedCourseQuality().compareTo(snapshot.quality()) != 0 ||

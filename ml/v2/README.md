@@ -1,20 +1,14 @@
-# V2 — Market Attention
+# V2 — Set Transformer
 
-**Код:** [model.py](model.py) — самостоятельная реализация со своими слоями; не импортирует другие версии. Общий формат данных, CLI и API находятся в [src/econoformer](../src/econoformer).
+Вход: V1 + конкуренты.
 
-```mermaid
-flowchart TD
-    A[Предприятие и рынок] --> S[State Encoder]
-    B[Конкуренты] --> T[Set Attention]
-    T --> S
-    S --> D[Decoder MLP]
-    C[План] --> D
-    D --> O[Четыре точечных прогноза]
+Отдельная версия слоёв: MLP и Set Transformer предложения конкурентов, затем fusion и policy head. Reward-weighted BC; без истории и численного прогноза.
+
+Выход: цена, партия, качество, ассортимент, интенсивность и дни рекламы, кредит, мощность; horizonDays выводится из партии и мощности. Java проверяет, игрок подтверждает. Не передавать список кандидатов.
+
+```bash
+# Из ml
+econo-train --version v2 --data data/bots.jsonl --out artifacts/v2 --validation-only
 ```
 
-Добавляем открытые признаки конкурентов: цена, качество, ассортимент, реклама, число участников. Переменное множество до 49 конкурентов, padding mask, self-attention без позиционных embeddings. История продаж ещё не используется. Обучение, цели и Java API как в V1. Конфигурация `no_history` уже существует. Сравнить V1 vs V2 на одном split; увеличение точности и качества рекомендаций — проверяемая гипотеза.
-
-
-Статус: следующий этап; код варианта существует, реальные эксперименты не запускались. После завершения V1 обучить из ml: `python train.py --variant no_history --data data/bots.jsonl --out artifacts/v2 --split-seed 42 --validation-only`.
-
-V2 не создаёт temporal encoder. Нулевой четвёртый блок Fusion сохранён для совместимости с прежними no_history checkpoint; неиспользуемые старые history-веса отбрасываются при загрузке.
+[Общая архитектура](../ARCHITECTURE.md) · [Обучение](../TRAINING.md)

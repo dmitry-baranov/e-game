@@ -1,24 +1,14 @@
-# V3 — Temporal & Quantile
+# V3 — Temporal + Set Transformer
 
-**Код:** [model.py](model.py) — самостоятельная реализация со своими слоями; не импортирует другие версии. Общий формат данных, CLI и API находятся в [src/econoformer](../src/econoformer).
+Вход: V2 + история.
 
-```mermaid
-flowchart TD
-    A[Предприятие и рынок] --> S[State Encoder]
-    B[Конкуренты] --> T[Set Attention]
-    H[История 7 дней] --> U[Temporal Transformer]
-    T --> S
-    U --> S
-    S --> D[Action-conditioned Decoder]
-    B --> X[Action Cross-Attention]
-    C[План] --> X
-    C --> D
-    X --> D
-    D --> O[Точечные прогнозы]
-    D --> Q[P10 / P50 / P90]
+История 7 дней; encoder рынка, компании, конкурентов и истории → policy head. Reward-weighted BC плюс независимый прогноз с action cross-attention, quantiles и cash risk.
+
+Выход: цена, партия, качество, ассортимент, интенсивность и дни рекламы, кредит, мощность; horizonDays выводится из партии и мощности. Java проверяет, игрок подтверждает. Не передавать список кандидатов.
+
+```bash
+# Из ml
+econo-train --version v3 --data data/bots.jsonl --out artifacts/v3 --validation-only
 ```
 
-Добавляем историю, зависимость внимания к конкурентам от оцениваемого действия и прогнозные интервалы. Предсказываем P10/P50/P90 продаж, капитала и остатков с Pinball Loss. Квантили пока информируют игрока, а не ранжируют планы. Проверяем качество истории, attention и калибровку интервалов. Чтобы изолировать эффект каждого блока, сравниваем варианты `full` / `action_attention` без и с флагом `--quantiles` на неизменных данных.
-
-
-Статус: будущий этап, код есть, обучение и калибровка не проверены на реальных играх. После V2: `python train.py --variant action_attention --quantiles --data data/bots.jsonl --out artifacts/v3 --split-seed 42 --validation-only`.
+[Общая архитектура](../ARCHITECTURE.md) · [Обучение](../TRAINING.md)

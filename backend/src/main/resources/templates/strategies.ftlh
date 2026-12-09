@@ -52,7 +52,7 @@
                         ${card.forecast.strategicValue()?string["0.##"]} (не гарантированный результат).</p>
                 </#if>
             <#else>
-                <p>Совет по игровым правилам. Риск: <strong>${card.riskLevel}</strong>.</p>
+                <p><#if card.key == "ML_POLICY">План сформирован ML-моделью; численная вероятность риска не рассчитана. Оценка по игровым правилам<#else>Совет по игровым правилам. Риск</#if>: <strong>${card.riskLevel}</strong>.</p>
             </#if>
             <p>${card.risk}</p>
             <#if advice.opening?? && advice.gameDay == snapshot.getDay() && advice.opening == !snapshot.isOpened()>

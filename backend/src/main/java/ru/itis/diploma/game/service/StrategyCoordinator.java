@@ -47,6 +47,34 @@ public class StrategyCoordinator {
             cards.add(card(snapshot, personal, "PERSONAL:" + personal.getId(), personal.getName(),
                 "Ваш план; оценка при текущих видимых ценах.", "Изменение условий рынка не включено в расчёт.", evidence));
         }
+        // When ML is enabled it is the only source of automatic production parameters.
+        if (econoFormer.enabled()) {
+            var recommendation = econoFormer.recommend(snapshot, maxCashRisk);
+            if (recommendation != null && validPlan(snapshot, recommendation.action()) &&
+                (recommendation.forecast() == null || recommendation.forecast().valid() &&
+                    recommendation.forecast().cashRisk().compareTo(maxCashRisk) <= 0)) {
+                var a = recommendation.action();
+                var p = plan(a.productCount(), a.capacity(), a.price(), a.quality(), a.assortment(),
+                    a.advertisingIntensity(), a.advertisingDays());
+                p.setBusinessCreditAmount(a.businessCreditAmount());
+                var suggested = card(snapshot, p, "ML_POLICY", "Рекомендация EconoFormer",
+                    "Параметры сформированы обученной стратегией из состояния предприятия и рынка.",
+                    recommendation.forecast() == null ?
+                        "Риск учтён при обучении; вероятность не оценена." :
+                        "Прогноз риска для предложенного плана не превышает заданный порог.", evidence);
+                if (suggested != null) {
+                    suggested.setForecast(recommendation.forecast());
+                    cards.add(suggested);
+                    result.setRecommendedKey(suggested.getKey());
+                }
+            }
+            if (result.getRecommendedKey() == null)
+                result.setCourseMismatch("EconoFormer не предложил допустимый план в пределах доступных средств и заданного риска.");
+            cards.removeIf(Objects::isNull);
+            result.setRecommendations(cards);
+            return result;
+        }
+        // Explicit rules-only baseline when no ML endpoint is configured.
         if (!snapshot.opened()) {
             cards.add(start(snapshot, "CAUTIOUS", "Осторожный старт", 10, 10, "0.4", 1, 0, "1.8",
                 "Небольшая партия и минимум расходов.", "Можно упустить спрос.", evidence));
@@ -100,53 +128,6 @@ public class StrategyCoordinator {
                                        List<StrategyAdvice.Card> automatic) {
         if (automatic.isEmpty()) return null;
         int days = snapshot.opened() ? Math.max(1, snapshot.cycleDays()) : 2;
-        var comparable = new ArrayList<>(automatic.stream().filter(card -> card.getCycleDays() == days).toList());
-        if (snapshot.opened()) {
-            int lower = (int) Math.clamp((long) (days - 1) * snapshot.capacity() + 1, 1, 1_000_000);
-            int upper = (int) Math.min(1_000_000, (long) days * snapshot.capacity());
-            addCandidate(comparable, card(snapshot,
-                plan(lower, snapshot.capacity(), priceBy(snapshot.price(), "0.95"), snapshot.quality(),
-                    Math.min(lower, snapshot.assortment()), 0, 0), "SMALL_BATCH", "Меньше запасов",
-                "Меньшая партия и ниже расходы на рекламу.", "Часть спроса может остаться без товара.", evidence));
-            addCandidate(comparable, card(snapshot,
-                plan(upper, snapshot.capacity(), priceBy(snapshot.price(), "1.10"), snapshot.quality(),
-                    Math.min(upper, snapshot.assortment()), 0, 0), "HIGHER_PRICE", "Выше цена",
-                "Больше выручка с проданной единицы.", "При повышении цены продажи могут снизиться.", evidence));
-            addCandidate(comparable, card(snapshot,
-                plan(snapshot.productCount(), snapshot.capacity(), priceBy(snapshot.price(), "0.90"),
-                    snapshot.quality(), snapshot.assortment(), snapshot.advertisingIntensity(), 0),
-                "LOWER_PRICE", "Ниже цена", "Сниженная цена при прежнем объёме.",
-                "Маржа с единицы станет меньше.", evidence));
-        } else {
-            addCandidate(comparable, start(snapshot, "START_LEAN", "Меньше стартовых затрат", 12, 10, "0.4", 1, 0,
-                "1.6", "Меньше расходов на первую партию.", "Начальные продажи могут быть низкими.", evidence));
-            addCandidate(comparable, start(snapshot, "START_QUALITY", "Качество на старте", 18, 10, "0.8", 3, 1,
-                "1.6", "Более высокое качество и реклама на старте.", "Выше стартовый кредит.", evidence));
-        }
-
-        comparable.removeIf(card -> card.getCycleDays() != days);
-        var forecasts = econoFormer.forecast(snapshot, comparable);
-        if (forecasts.size() == comparable.size() && !forecasts.isEmpty()) {
-            for (int i = 0; i < forecasts.size(); i++) comparable.get(i).setForecast(forecasts.get(i));
-            var byCapital = Comparator.comparing((StrategyAdvice.Card card) -> card.getForecast().capitalChange())
-                .thenComparing(card -> card.getForecast().cashRisk(), Comparator.reverseOrder());
-            // Project the learned IQL policy onto legal candidates instead of maximizing
-            // an offline Q-network over arbitrary, potentially unsupported actions.
-            var ranking = comparable.stream().allMatch(card -> card.getForecast().policyScore() != null)
-                ? Comparator.comparing((StrategyAdvice.Card card) -> card.getForecast().policyScore())
-                    .thenComparing(card -> card.getForecast().strategicValue()).thenComparing(byCapital)
-                : byCapital;
-            return comparable.stream().filter(card -> card.getForecast().cashRisk().compareTo(maxCashRisk) <= 0)
-                .max(ranking)
-                .orElseGet(() -> {
-                    var lowestRisk = comparable.stream().min(Comparator
-                        .comparing((StrategyAdvice.Card card) -> card.getForecast().cashRisk())
-                        .thenComparing(ranking.reversed())).orElseThrow();
-                    lowestRisk.setRisk("У всех оценённых планов риск выше ориентира. Выбран план с минимальным прогнозным риском. "
-                        + lowestRisk.getRisk());
-                    return lowestRisk;
-                });
-        }
         if (!snapshot.opened()) return automatic.getFirst();
         var baseline = automatic.stream().filter(card -> card.getCycleDays() == days).toList();
         if (baseline.isEmpty()) {
@@ -164,13 +145,24 @@ public class StrategyCoordinator {
             .max(new BigDecimal("0.01")).min(new BigDecimal("1000000000"));
     }
 
-    private static void addCandidate(List<StrategyAdvice.Card> candidates, StrategyAdvice.Card card) {
-        if (card != null && candidates.stream().noneMatch(existing ->
-            existing.getProductCount().equals(card.getProductCount()) && existing.getCapacity().equals(card.getCapacity()) &&
-            existing.getPrice().compareTo(card.getPrice()) == 0 && existing.getQuality().compareTo(card.getQuality()) == 0 &&
-            existing.getAssortment().equals(card.getAssortment()) &&
-            existing.getAdvertisingIntensity().equals(card.getAdvertisingIntensity()) &&
-            existing.getAdvertisingDays().equals(card.getAdvertisingDays()))) candidates.add(card);
+    private static boolean validPlan(StrategySnapshot s, EconoFormerClient.Action a) {
+        if (a == null || a.productCount() == null || a.capacity() == null || a.price() == null ||
+            a.quality() == null || a.assortment() == null || a.advertisingIntensity() == null ||
+            a.advertisingDays() == null || a.businessCreditAmount() == null || a.horizonDays() == null)
+            return false;
+        int n = a.productCount(), capacity = a.capacity(), ads = a.advertisingIntensity(), days = a.advertisingDays();
+        if (n < 1 || n > 1_000_000 || capacity < 1 || capacity > 1_000_000 ||
+            s.opened() && !Objects.equals(s.capacity(), capacity)) return false;
+        int horizon = (n + capacity - 1) / capacity;
+        return a.horizonDays() == horizon && a.assortment() >= 1 && a.assortment() <= n &&
+            a.price().compareTo(new BigDecimal("0.01")) >= 0 &&
+            a.price().compareTo(new BigDecimal("1000000000")) <= 0 &&
+            a.price().stripTrailingZeros().scale() <= 2 &&
+            a.quality().signum() >= 0 && a.quality().compareTo(BigDecimal.ONE) <= 0 &&
+            a.quality().stripTrailingZeros().scale() <= 2 &&
+            ads >= 0 && ads <= 7 && days >= 0 && days <= horizon && (ads == 0) == (days == 0) &&
+            a.businessCreditAmount().signum() >= 0 && a.businessCreditAmount().stripTrailingZeros().scale() <= 2 &&
+            (s.opened() || a.businessCreditAmount().signum() == 0);
     }
 
     private StrategyAdvice.Card start(StrategySnapshot s, String key, String name, int count, int capacity,
@@ -201,7 +193,7 @@ public class StrategyCoordinator {
         c.setAdvertisingIntensity(p.getAdvertisingIntensity()); c.setAdvertisingDays(p.getAdvertisingDays());
         c.setCredit(p.getBusinessCreditAmount() == null ? BigDecimal.ZERO : p.getBusinessCreditAmount());
         productionAgent.evaluate(s, c);
-        if (s.opened() && !key.startsWith("PERSONAL:") && c.getPrice().compareTo(
+        if (s.opened() && !key.startsWith("PERSONAL:") && !key.equals("ML_POLICY") && c.getPrice().compareTo(
             productionAgent.unitCost(s.baseCost(), c)) <= 0) return null;
         if (key.startsWith("PERSONAL:") && c.getPrice().compareTo(
             productionAgent.unitCost(s.baseCost(), c)) <= 0)

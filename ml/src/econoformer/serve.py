@@ -5,7 +5,20 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import torch
 
-from .score import Forecaster
+from .score import Forecaster, Recommender
+
+
+def forecast_payload(p):
+    if p is None:
+        return None
+    return {
+        "sales": p["sales"], "capitalChange": p["net_capital_change"],
+        "stock": p["ending_stock"], "cashRisk": p["cash_zero_risk"],
+        **({"capitalQuantiles": p["quantiles"]["net_capital_change"],
+            "salesQuantiles": p["quantiles"]["sales"],
+            "stockQuantiles": p["quantiles"]["ending_stock"]} if "quantiles" in p else {}),
+        **({"strategicValue": p["strategic_value"], "policyScore": p["policy_score"]} if "policy_score" in p else {}),
+    }
 
 
 def handler_for(forecaster):
@@ -15,7 +28,7 @@ def handler_for(forecaster):
             super().setup()
 
         def do_POST(self):
-            if self.path != "/forecast":
+            if self.path not in ("/forecast", "/recommend"):
                 self.send_error(404)
                 return
             try:
@@ -24,21 +37,21 @@ def handler_for(forecaster):
                     self.send_error(413)
                     return
                 request = json.loads(self.rfile.read(size))
-                snapshot, actions = request["snapshot"], request["actions"]
-                if not isinstance(snapshot, dict) or not isinstance(actions, list) or not 1 <= len(actions) <= 32:
-                    raise ValueError("Invalid request")
-                predictions = forecaster.forecasts(snapshot, actions)
-                payload = json.dumps([{
-                    "sales": p["sales"],
-                    "capitalChange": p["net_capital_change"],
-                    "stock": p["ending_stock"],
-                    "cashRisk": p["cash_zero_risk"],
-                    **({"capitalQuantiles": p["quantiles"]["net_capital_change"],
-                        "salesQuantiles": p["quantiles"]["sales"],
-                        "stockQuantiles": p["quantiles"]["ending_stock"]} if "quantiles" in p else {}),
-                    **({"strategicValue": p["strategic_value"], "policyScore": p["policy_score"]}
-                       if "policy_score" in p else {}),
-                } for p in predictions], allow_nan=False).encode()
+                snapshot = request["snapshot"]
+                if not isinstance(snapshot, dict):
+                    raise ValueError("Invalid snapshot")
+                if self.path == "/recommend":
+                    if not isinstance(forecaster, Recommender) or "actions" in request:
+                        raise ValueError("A direct policy and state-only request are required")
+                    result = forecaster.recommend(snapshot, request.get("maxCashRisk", .2))
+                    result["forecast"] = forecast_payload(result["forecast"])
+                else:
+                    diagnostic = forecaster.auxiliary if isinstance(forecaster, Recommender) else forecaster
+                    actions = request["actions"]
+                    if diagnostic is None or not isinstance(actions, list) or not 1 <= len(actions) <= 32:
+                        raise ValueError("Forecast diagnostic unavailable")
+                    result = [forecast_payload(p) for p in diagnostic.forecasts(snapshot, actions)]
+                payload = json.dumps(result, allow_nan=False).encode()
             except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
                 self.send_error(422, "Invalid request or unsupported production stage")
                 return
@@ -59,7 +72,8 @@ def main():
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
     torch.set_num_threads(1)
-    forecaster = Forecaster(args.checkpoint, args.device)
+    saved = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+    forecaster = (Recommender if saved.get("policy_format") == 1 else Forecaster)(args.checkpoint, args.device)
     with HTTPServer((args.host, args.port), handler_for(forecaster)) as server:
         server.serve_forever()
 

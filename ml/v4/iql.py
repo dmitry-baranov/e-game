@@ -11,8 +11,9 @@ from .model import EconoFormer
 
 class Transitions(Dataset):
     """Only actual transitions; never invent a terminal for missing data."""
-    def __init__(self, rows):
+    def __init__(self, rows, risk_cost=0.0):
         self.rows = []
+        self.risk_cost = risk_cost
         for r in rows:
             if r.get("transition_version") != 1:
                 raise ValueError("Re-export games with transition metadata for IQL")
@@ -37,7 +38,7 @@ class Transitions(Dataset):
         current = encode(r["snapshot"], r["action"])
         # V ignores action; terminal placeholder is never bootstrapped.
         nxt = encode(r["next_snapshot"] or r["snapshot"], r["action"])
-        return current, nxt, torch.tensor(r["reward"], dtype=torch.float32), torch.tensor(
+        return current, nxt, torch.tensor(r["reward"] - (self.risk_cost * r["target"][3] if self.risk_cost else 0.), dtype=torch.float32), torch.tensor(
             r["next_day"] - r["decision_day"], dtype=torch.float32), torch.tensor(r["terminal"])
 
 
@@ -85,7 +86,15 @@ class IQL(nn.Module):
             weight = torch.exp((self.beta * advantage.detach()).clamp(max=math.log(100.)))
         q_loss = F.mse_loss(self.q(b), target.unsqueeze(-1).expand(-1, 2))
         # Fixed-variance Gaussian in signed-log action space; constant terms omitted.
-        log_score = -((self.actor(b) - b["action"][:, :len(ACTION)]) / self.actor_std).square().sum(-1) / 2
+        error = ((self.actor(b) - b["action"][:, :len(ACTION)]) / self.actor_std).square()
+        # Horizon is derived; capacity is fixed after opening, business credit absent before opening.
+        if "opened" in b:
+            mask = torch.ones_like(error)
+            mask[:, ACTION.index("horizonDays")] = 0
+            mask[:, ACTION.index("capacity")] = (~b["opened"]).float()
+            mask[:, ACTION.index("businessCreditAmount")] = b["opened"].float()
+            error = error * mask
+        log_score = -error.sum(-1) / 2
         policy_loss = -(weight * log_score).mean()
         return q_loss, v_loss, policy_loss
 
@@ -93,6 +102,11 @@ class IQL(nn.Module):
     def update_target(self):
         for target, online in zip(self.target_q.parameters(), self.q.parameters()):
             target.lerp_(online, self.tau)
+
+    @torch.no_grad()
+    def recommend(self, batch):
+        """Actor mean in signed-log action coordinates; no candidate search."""
+        return self.actor(batch)
 
     @torch.no_grad()
     def candidate_scores(self, batch, actions):

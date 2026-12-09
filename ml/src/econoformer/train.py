@@ -123,10 +123,13 @@ def iql_epoch(agent, loader, device, optimizer=None):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data",default="data/bots.jsonl")
-    ap.add_argument("--out",default="artifacts/full")
-    ap.add_argument("--variant",choices=["basic","full","pooled","no_history","no_competitors","action_attention"],default="full")
-    ap.add_argument("--objective", choices=["forecast", "rank"], default="forecast",
-                    help="rank adds pairwise learning on matched alternative rollouts")
+    ap.add_argument("--out",default="artifacts/v1")
+    ap.add_argument("--variant",choices=["basic","full","pooled","no_history","no_competitors","action_attention"],default="basic")
+    ap.add_argument("--objective", choices=["policy", "forecast", "rank"], default="policy",
+                    help="policy is direct recommendation; forecast/rank are legacy research baselines")
+    ap.add_argument("--version", choices=["v1","v2","v3","v4"], help="direct policy version")
+    ap.add_argument("--risk-penalty", type=float, default=2.0)
+    ap.add_argument("--policy-temperature", type=float, default=1.0)
     ap.add_argument("--iql", action="store_true", help="train an independent offline IQL policy alongside forecast")
     ap.add_argument("--gamma", type=float, default=.99, help="discount per game day")
     ap.add_argument("--expectile", type=float, default=.7)
@@ -147,7 +150,13 @@ def main():
         ap.error("positive sizes required")
     if not 0 < args.gamma <= 1 or not 0 < args.expectile < 1 or args.beta <= 0:
         ap.error("invalid IQL hyperparameters")
-    if args.iql and args.objective != "forecast":
+    if not np.isfinite(args.risk_penalty) or args.risk_penalty < 0 or not np.isfinite(args.policy_temperature) or args.policy_temperature <= 0:
+        ap.error("invalid policy risk penalty or temperature")
+    if args.objective != "policy" and args.version is not None:
+        ap.error("--version is for direct policy training")
+    if args.objective == "policy" and args.iql and args.version not in (None, "v4"):
+        ap.error("IQL is V4 only")
+    if args.iql and args.objective == "rank":
         ap.error("IQL requires factual trajectory data, not alternative ranking data")
     random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
     if torch.cuda.is_available(): torch.cuda.manual_seed_all(args.seed)
@@ -159,6 +168,11 @@ def main():
     if device.type=="cuda": torch.cuda.reset_peak_memory_stats()
     rows=read_rows(args.data)
     train,val,test=split_rows(rows,args.split_seed)
+    if args.objective == "policy":
+        if args.amp: print("Direct policy training uses FP32; --amp applies only to legacy forecasts")
+        from .policy_train import fit
+        fit(args, train, val, test, device)
+        return
     train_targets = np.asarray([r["target"] for r in train], dtype=np.float64)
     y=torch.tensor(train_targets[:,:3],dtype=torch.float32)
     mean=y.mean(0).to(device)
