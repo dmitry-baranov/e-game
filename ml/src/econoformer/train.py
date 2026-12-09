@@ -76,6 +76,10 @@ def evaluate(model,loader,device,mean,std):
             "rmse":dict(zip(TARGETS[:3],np.sqrt((err[:,:3]**2).mean(0)).tolist())),
             "risk_brier":float((err[:,3]**2).mean()),"risk_prevalence":float(y[:,3].mean()),
             "risk_mean_prediction":float(p[:,3].mean())}
+    ss_res = (err[:,:3]**2).sum(0)
+    ss_tot = ((y[:,:3] - y[:,:3].mean(0))**2).sum(0)
+    metrics["r2"] = {name: float(1 - res / tot) if tot > 0 else None
+                     for name, res, tot in zip(TARGETS[:3], ss_res, ss_tot)}
     if quantiles:
         q = np.concatenate(quantiles)
         errors = y[:, :3, None] - q
@@ -86,6 +90,16 @@ def evaluate(model,loader,device,mean,std):
             "interval_width": float((q[:, i, 2]-q[:, i, 0]).mean())
         } for i, name in enumerate(TARGETS[:3])}
     return metrics
+
+def naive_metrics(train_targets, rows):
+    """Constant train means and risk prevalence: a simple reference, not a policy."""
+    y = np.asarray([r["target"] for r in rows], dtype=np.float64)
+    err = train_targets.mean(axis=0) - y
+    return {"n": len(y),
+            "mae": dict(zip(TARGETS[:3], np.abs(err[:,:3]).mean(0).tolist())),
+            "rmse": dict(zip(TARGETS[:3], np.sqrt((err[:,:3]**2).mean(0)).tolist())),
+            "risk_brier": float((err[:,3]**2).mean())}
+
 
 def iql_epoch(agent, loader, device, optimizer=None):
     agent.train(optimizer is not None)
@@ -111,7 +125,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data",default="data/bots.jsonl")
     ap.add_argument("--out",default="artifacts/full")
-    ap.add_argument("--variant",choices=["full","pooled","no_history","no_competitors","action_attention"],default="full")
+    ap.add_argument("--variant",choices=["basic","full","pooled","no_history","no_competitors","action_attention"],default="full")
     ap.add_argument("--objective", choices=["forecast", "rank"], default="forecast",
                     help="rank adds pairwise learning on matched alternative rollouts")
     ap.add_argument("--iql", action="store_true", help="train an independent offline IQL policy alongside forecast")
@@ -124,7 +138,9 @@ def main():
     ap.add_argument("--epochs",type=int,default=30)
     ap.add_argument("--patience",type=int,default=6)
     ap.add_argument("--lr",type=float,default=3e-4)
-    ap.add_argument("--seed",type=int,default=42)
+    ap.add_argument("--seed",type=int,default=42,help="model initialization and batch shuffle seed")
+    ap.add_argument("--split-seed",type=int,default=42,help="fixed game-group split seed (independent of model seed)")
+    ap.add_argument("--validation-only",action="store_true",help="skip test metrics during hyperparameter search")
     ap.add_argument("--device",choices=["auto","cpu","cuda"],default="auto")
     ap.add_argument("--amp",action="store_true",help="BF16 autocast on supported CUDA devices")
     args=ap.parse_args()
@@ -143,8 +159,9 @@ def main():
     if args.amp and not amp: print("BF16 unavailable, using FP32")
     if device.type=="cuda": torch.cuda.reset_peak_memory_stats()
     rows=read_rows(args.data)
-    train,val,test=split_rows(rows,args.seed)
-    y=torch.tensor([r["target"][:3] for r in train],dtype=torch.float32)
+    train,val,test=split_rows(rows,args.split_seed)
+    train_targets = np.asarray([r["target"] for r in train], dtype=np.float64)
+    y=torch.tensor(train_targets[:,:3],dtype=torch.float32)
     mean=y.mean(0).to(device)
     std=y.std(0,unbiased=False).clamp(min=1.).to(device)
     loaders=[DataLoader(BotDataset(r),batch_size=args.batch_size,shuffle=i==0,
@@ -220,14 +237,15 @@ def main():
         saved.update(iql_config=iql_config, iql_state_dict=iql_state,
                      iql_best_epoch=iql_best_epoch, iql_trained_stages=iql_stages)
         torch.save(saved, ckpt)
-    # Test set is used only after checkpoint selection.
+    # Test metrics remain hidden during tuning; final runs use a fixed configuration.
     with open(args.data, "rb") as source:
         dataset_hash = hashlib.file_digest(source, "sha256").hexdigest()
     report={"config":vars(args),"dataset_sha256":dataset_hash,"trained_stages":trained_stages,
             "parameters":sum(p.numel() for p in model.parameters()),"best_epoch":saved["epoch"],
             "splits":{name:{"rows":len(r),"seeds":sorted({int(x["seed"]) for x in r})}
                       for name,r in zip(("train","validation","test"),(train,val,test))},
-            "history":history,"test":evaluate(model,loaders[2],device,mean,std),
+            "history":history,"validation":evaluate(model,loaders[1],device,mean,std),
+            "naive_validation":naive_metrics(train_targets, val),
             "peak_cuda_allocated_bytes":torch.cuda.max_memory_allocated() if device.type=="cuda" else None,
             "torch_version":torch.__version__}
     if agent is not None:
@@ -236,12 +254,18 @@ def main():
                          "transition_excluded": [len(r)-len(loader.dataset) for r, loader in
                                                  zip((train, val, test), transition_loaders)],
                          "trainable_parameters": sum(p.numel() for p in agent.parameters() if p.requires_grad),
-                         "test_diagnostics": iql_epoch(agent, transition_loaders[2], device),
                          "selection": "validation Q+V loss; not policy performance"}
     if pair_loaders is not None:
-        report["test"].update(rank_metrics(model, pair_loaders[2], device))
+        report["validation"].update(rank_metrics(model, pair_loaders[1], device))
+    if not args.validation_only:
+        report["test"] = evaluate(model,loaders[2],device,mean,std)
+        report["naive_test"] = naive_metrics(train_targets, test)
+        if agent is not None:
+            report["iql"]["test_diagnostics"] = iql_epoch(agent, transition_loaders[2], device)
+        if pair_loaders is not None:
+            report["test"].update(rank_metrics(model, pair_loaders[2], device))
     (out/"report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
-    print(json.dumps(report["test"],indent=2),flush=True)
+    print(json.dumps(report["validation" if args.validation_only else "test"],indent=2),flush=True)
 
 if __name__=="__main__":
     main()

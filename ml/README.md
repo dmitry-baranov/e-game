@@ -1,6 +1,11 @@
 # EconoFormer — рекомендация следующего производственного хода
 
-**Гибрид IQL + Quantile Regression:** [архитектура, схемы, входы/выходы, API и обучение](docs/ECONOFORMER.md). Новые функции включаются флагами `--iql --quantiles`; прежний supervised baseline сохранён.
+**Активный этап: V1 Basic MLP.** [Четыре архитектуры, команды обучения V1 и критерии готовности](STAGES.md). Пока используем `--variant basic`, без `--quantiles` и `--iql`.
+
+**Конечный гибрид IQL + Quantile Regression:** [архитектура, схемы, входы/выходы, API и обучение](docs/ECONOFORMER.md). Новые функции включаются флагами `--iql --quantiles`; прежний supervised baseline сохранён.
+
+
+**Обучение и эксперименты:** [протокол настройки гиперпараметров, метрики, диагностика и оценка стратегии](TRAINING.md).
 
 Игрок открывает страницу советника и получает готовый план с ценой, объёмом, качеством, ассортиментом и рекламой. Java формирует допустимые варианты, EconoFormer оценивает их, а советник выбирает план. Кнопка «Перенести в форму производства» заполняет обычную форму. Запуск происходит только после подтверждения игроком и проверки игровых ограничений.
 
@@ -77,22 +82,19 @@ DSN не записывать в notebook, git или отчёты. Экспор
 ## 3. Обучение
 
 ```bash
-# Быстрый прогон (CPU, минимум 3 seed; не научный результат):
-python train.py --data data/bots.jsonl --out artifacts/smoke --device cpu --width 32 --epochs 1
-# Основной прогон:
-python train.py --data data/bots.jsonl --out artifacts/full --device cuda --amp --width 64 --batch-size 64 --epochs 30 --seed 42
-# Если OOM: batch 32 или 16; при успехе можно сравнить width 128.
-# Контрольные архитектуры на том же split:
-python train.py --out artifacts/pooled --device cuda --amp --variant pooled --seed 42
-python train.py --out artifacts/no_history --device cuda --amp --variant no_history --seed 42
-python train.py --out artifacts/no_competitors --device cuda --amp --variant no_competitors --seed 42
+# Быстрый прогон V1 (CPU, минимум 3 seed; не научный результат):
+python train.py --data data/bots.jsonl --out artifacts/v1-smoke --variant basic --device cpu --width 16 --epochs 2 --validation-only
+# Основной прогон V1, подбор на validation:
+python train.py --data data/bots.jsonl --out artifacts/v1-base --variant basic --device cpu --width 64 --batch-size 64 --epochs 30 --seed 42 --split-seed 42 --validation-only
+# RTX 5060: можно заменить --device cpu на --device cuda.
+# Остальные модели — после согласования V1, см. STAGES.md.
 ```
 
 По умолчанию JSONL загружается в RAM. Для очень крупных наборов перейти на Parquet/shards и streaming dataset; сначала измерить RAM и I/O. Данные не загружаются целиком в GPU. FP32 используется при отсутствии BF16. Записывается пиковая allocated CUDA память (не полная VRAM процесса). Ориентир ширины 64/128 — стартовая гипотеза, не измеренная производительность.
 
-Выход: artifacts/full/model.pt (лучший validation checkpoint), report.json (SHA256 датасета, seed, split, параметры, эпохи, MAE/RMSE, Brier, prevalence, peak memory). Использовать уникальную папку для каждого запуска. Воспроизводимость split обеспечена, CUDA результаты не обещают побитовое совпадение.
+Выход: artifacts/v1-base/model.pt (лучший validation checkpoint), report.json (SHA256 датасета, seed, split, параметры, эпохи, MAE/RMSE/R², наивный baseline, Brier, prevalence, peak memory). Использовать уникальную папку для каждого запуска. Воспроизводимость split обеспечена, CUDA результаты не обещают побитовое совпадение.
 
-Validation используется для выбора модели и гиперпараметров, test только для финального сравнения заранее определённых вариантов. Не подбирать параметры после просмотра test; для новых экспериментов собрать отдельные holdout seed. Проверять также результаты по рынкам, политикам и новым распределениям действий. Если prevalence около 0 или 1, не выдавать риск пользователю как надёжную вероятность. Нужны калибровка и доверительные интервалы по играм.
+Validation используется для выбора модели и гиперпараметров: передавать --validation-only. Test — только для финального сравнения заранее определённых вариантов: после фиксации конфигурации повторить запуск без этого флага в отдельную папку. Не подбирать параметры после просмотра test; для новых экспериментов собрать отдельные holdout seed. Проверять также результаты по рынкам, политикам и новым распределениям действий. Если prevalence около 0 или 1, не выдавать риск пользователю как надёжную вероятность. Нужны калибровка и доверительные интервалы по играм.
 
 Для эксперимента с ранжированием передать `--objective rank`. Этому режиму нужен JSONL схемы 3 с результатами парных прогонов. У всех вариантов из одной копии состояния должны совпадать `seed`, `state_id`, `snapshot` и `action.horizonDays`, а планы должны различаться. Для независимой реализации случайного сценария использовать отдельный `state_id`, сохраняя общий `seed` исходной игры. Режим сравнивает капитал лучшего плана с менее выгодными и добавляет парную функцию потерь к обучению прогнозам. Обычный журнал ботов содержит по одному выполненному плану на состояние, поэтому подходит для `--objective forecast`. Ветвление игрового состояния для получения парных прогонов пока открыто.
 
@@ -102,7 +104,7 @@ Validation используется для выбора модели и гипе
 jupyter lab --no-browser --ip=127.0.0.1
 ```
 
-С локального ПК можно сделать SSH tunnel: ssh -L 8888:127.0.0.1:8888 user@server. Не отключать токен Jupyter. Открыть notebooks/EconoFormer.ipynb из ml. Notebook импортирует настоящий код, не содержит второй несовместимой реализации модели.
+С локального ПК можно сделать SSH tunnel: ssh -L 8888:127.0.0.1:8888 user@server. Не отключать токен Jupyter. Открыть v1/EconoFormer.ipynb из ml. Notebook импортирует настоящий код, не содержит второй несовместимой реализации модели.
 
 ## 5. Офлайн inference
 
@@ -110,7 +112,7 @@ jupyter lab --no-browser --ip=127.0.0.1
 
 ```bash
 python -c "import json; r=json.loads(open('data/bots.jsonl').readline()); json.dump({'snapshot':r['snapshot'],'actions':[r['action']]},open('artifacts/example.json','w'))"
-python score.py --checkpoint artifacts/full/model.pt --input artifacts/example.json
+python score.py --checkpoint artifacts/v1-base/model.pt --input artifacts/example.json
 ```
 
 Это sanity check формата, а не оценка на независимых данных. score.py отдаёт прогнозы в денежных/товарных единицах. Не интерпретировать оценки как гарантированные причинные эффекты.
@@ -120,10 +122,10 @@ python score.py --checkpoint artifacts/full/model.pt --input artifacts/example.j
 Из корня проекта запустить обычную игру с отдельным сервисом прогнозов:
 
 ```bash
-EGAME_MODEL_CHECKPOINT=./ml/artifacts/full/model.pt docker compose -f compose.yml -f compose.ml.yml up -d --build
+EGAME_MODEL_CHECKPOINT=./ml/artifacts/v1-base/model.pt docker compose -f compose.yml -f compose.ml.yml up -d --build
 ```
 
-Файл должен существовать и быть читаемым пользователем контейнера. Порт Python остаётся внутри сети Compose. При запуске без Docker использовать `econo-serve --checkpoint artifacts/full/model.pt` из `ml/` и указать Java `EGAME_MODEL_URL=http://127.0.0.1:8090`.
+Файл должен существовать и быть читаемым пользователем контейнера. Порт Python остаётся внутри сети Compose. При запуске без Docker использовать `econo-serve --checkpoint artifacts/v1-base/model.pt` из `ml/` и указать Java `EGAME_MODEL_URL=http://127.0.0.1:8090`.
 
 Java сравнивает планы одинаковой длительности и выбирает лучший IQL policyScore (при наличии IQL) либо максимальный прогноз изменения капитала среди вариантов с риском до `EGAME_MAX_CASH_RISK` (по умолчанию 0.20). Если все оценённые варианты превышают порог, выбирается вариант с меньшим риском и показывается пояснение. При пустом ответе, отсутствии модели или неподдерживаемой стадии используется совет по правилам.
 

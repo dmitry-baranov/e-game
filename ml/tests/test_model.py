@@ -33,7 +33,7 @@ def test_permutation_and_empty():
 
 def test_training_all_variants():
     s,a=sample()
-    for variant in ("full","pooled","no_history","no_competitors","action_attention"):
+    for variant in ("basic","full","pooled","no_history","no_competitors","action_attention"):
         m=EconoFormer(32,variant)
         p=m(batch(s,a))
         assert p.shape==(1,4)
@@ -165,3 +165,46 @@ def test_hybrid_checkpoint_and_http(tmp_path):
         finally:
             server.shutdown()
             worker.join()
+
+def test_stage1_training_and_holdout(tmp_path, monkeypatch):
+    import json
+    from econoformer import ENGINE_VERSION, SCHEMA_VERSION
+    from econoformer.train import main
+
+    snapshot, action = sample()
+    data = tmp_path / "bots.jsonl"
+    rows = []
+    for seed in range(12):
+        rows.append(dict(schema_version=SCHEMA_VERSION, engine_version=ENGINE_VERSION,
+                         seed=seed, decision_id=seed, decision_day=snapshot["day"],
+                         snapshot=snapshot, action=action,
+                         target=[10. + seed, 20. * seed, 2., float(seed % 2)]))
+    data.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    reports = []
+    for seed, validation_only in ((1, True), (2, False)):
+        out = tmp_path / f"stage1-{seed}"
+        argv = ["train.py", "--data", str(data), "--out", str(out), "--variant", "basic",
+                "--device", "cpu", "--width", "16", "--batch-size", "4", "--epochs", "1",
+                "--seed", str(seed), "--split-seed", "42"]
+        if validation_only:
+            argv.append("--validation-only")
+        monkeypatch.setattr(sys, "argv", argv)
+        main()
+        report = json.loads((out / "report.json").read_text())
+        assert ("test" in report) == (not validation_only)
+        assert ("naive_test" in report) == (not validation_only)
+        assert "r2" in report["validation"]
+        assert "naive_validation" in report
+        assert Forecaster(out / "model.pt").forecasts(snapshot, [action])
+        reports.append(report)
+    assert reports[0]["splits"] == reports[1]["splits"]
+
+def test_basic_ignores_competitors_and_history():
+    snapshot, action = sample()
+    model = EconoFormer(32, "basic").eval()
+    changed = snapshot | {"competitors": [{"price": 999.}] * 12,
+                          "sales": [{"day": 8, "sold": 150, "produced": 300, "stock": 900}]}
+    assert model.competitors is None and model.history is None and model.action_attention is None
+    with torch.no_grad():
+        assert torch.equal(model(batch(snapshot, action)), model(batch(changed, action)))
+        assert model(batch(snapshot, action)).shape == (1, 4)

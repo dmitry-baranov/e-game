@@ -4,7 +4,7 @@
 
 ## Фактическая структура
 
-backend/ — Maven, Java, шаблоны, Flyway, тесты и Dockerfile; ml/src/econoformer — Python package; ml/notebooks — объясняющие эксперименты; ml/tests — тесты; docs — знания и история; infrastructure — вспомогательные инструменты. Compose в корне для стабильных команд и volumes.
+backend/ — Maven, Java, шаблоны, Flyway, тесты и Dockerfile; ml/src/econoformer — Python package; ml/v1–v4 — этапы архитектуры и эксперименты (notebook V1 в ml/v1); ml/tests — тесты; docs — знания и история; infrastructure — вспомогательные инструменты. Compose в корне для стабильных команд и volumes.
 
 ## Целевые предметные области (следующий отдельный рефакторинг)
 
