@@ -1,0 +1,12 @@
+digraph Training {
+ graph [rankdir=TB,bgcolor="#ffffff",pad=.25,ranksep=.35,fontname="DejaVu Sans",label="Обучение на истории игр",labelloc=t,fontsize=20];
+ node [shape=box,style="rounded,filled",color="#94a3b8",fillcolor="#f1f5f9",fontname="DejaVu Sans",fontsize=11,margin=".15,.1"];
+ edge [color="#64748b",arrowsize=.7];
+ bots [label="Java: завершённые игры ботов"]; db [label="PostgreSQL: журнал решений + статистика"]; export [label="Read-only экспорт JSONL\nРазделение по seed",fillcolor="#dbeafe"]; bots->db->export;
+ {rank=same; f [label="s, a, y\nрезультат цикла"]; tr [label="s, a, r, s', Δt, done\nдо следующего принятого решения"];}
+ export->f; export->tr;
+ {rank=same; sup [label="Smooth L1 + BCE + Pinball\nточечный и квантильный прогноз",fillcolor="#dcfce7"]; iql [label="IQL: expectile V, TD Q\nadvantage-weighted actor",fillcolor="#fef3c7"];}
+ f->sup; tr->iql;
+ ckpt [label="model.pt\nнезависимые веса forecast и IQL",fillcolor="#e0f2fe"]; sup->ckpt; iql->ckpt;
+ test [label="report.json: метрики прогноза и RL losses\nНовые игры: проверка качества политики"]; ckpt->test;
+}

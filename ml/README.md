@@ -4,6 +4,8 @@
 
 [Архитектура и API](ARCHITECTURE.md) · [V1–V4](STAGES.md) · [Эксперименты](TRAINING.md) · [Notebook V1](v1/EconoFormer.ipynb)
 
+Историческая архитектура, в которой Java генерировала варианты, а модель их оценивала: [архив Action Evaluator](archive/action-evaluator/README.md). Не входит в действующую архитектуру.
+
 ## 1. Установка на сервере RTX 5060 8 GB
 
 Из корня репозитория:

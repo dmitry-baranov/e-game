@@ -1,0 +1,14 @@
+services:
+  app:
+    environment:
+      EGAME_MODEL_URL: http://econoformer:8090
+      EGAME_MAX_CASH_RISK: ${EGAME_MAX_CASH_RISK:-0.20}
+  econoformer:
+    build: ./ml
+    volumes:
+      - type: bind
+        source: ${EGAME_MODEL_CHECKPOINT:-./ml/artifacts/full/model.pt}
+        target: /weights/model.pt
+        read_only: true
+        bind:
+          create_host_path: false
