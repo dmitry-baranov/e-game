@@ -7,7 +7,6 @@ import torch
 
 from .data import ACTION, ENGINE_VERSION, SCHEMA_VERSION, TARGETS, encode, encode_action
 from .model import EconoFormer
-from .iql import IQL
 
 
 class Forecaster:
@@ -19,7 +18,10 @@ class Forecaster:
             raise ValueError("Unsupported checkpoint schema")
         self.stages = saved["trained_stages"] if self.schema_version == SCHEMA_VERSION else [True]
         n_features = len(ACTION) if self.schema_version == SCHEMA_VERSION else len(ACTION) - 1
-        self.model = EconoFormer(**saved["config"], action_features=n_features).to(device)
+        config = dict(saved["config"])
+        if "iql_config" in saved:
+            config.setdefault("version", "v4")
+        self.model = EconoFormer(**config, action_features=n_features).to(device)
         self.model.load_state_dict(saved["state_dict"])
         self.model.eval()
         self.mean = saved["mean"]
@@ -27,6 +29,8 @@ class Forecaster:
         self.agent = None
         self.iql_stages = saved.get("iql_trained_stages", [])
         if "iql_config" in saved:
+            from econoformer_v4.iql import IQL
+
             self.agent = IQL(**saved["iql_config"]).to(device)
             self.agent.load_state_dict(saved["iql_state_dict"])
             self.agent.eval()

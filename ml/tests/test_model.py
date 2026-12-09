@@ -208,3 +208,38 @@ def test_basic_ignores_competitors_and_history():
     with torch.no_grad():
         assert torch.equal(model(batch(snapshot, action)), model(batch(changed, action)))
         assert model(batch(snapshot, action)).shape == (1, 4)
+
+
+def test_version_models_are_independent_and_legacy_weights_load():
+    from econoformer_v1.model import EconoFormer as V1
+    from econoformer_v2.model import EconoFormer as V2
+    from econoformer_v3.model import EconoFormer as V3
+    from econoformer_v4.model import EconoFormer as V4
+
+    snapshot, action = sample()
+    b = batch(snapshot, action)
+    for version, variant, quantiles, model_class in (
+        ("v1", "basic", False, V1),
+        ("v2", "no_history", False, V2),
+        ("v3", "action_attention", True, V3),
+        ("v4", "action_attention", True, V4),
+    ):
+        legacy = V3(32, variant, quantiles=quantiles).eval()
+        model = EconoFormer(32, variant, quantiles=quantiles, version=version).eval()
+        assert type(model) is model_class
+        model.load_state_dict(legacy.state_dict())
+        with torch.no_grad():
+            assert torch.equal(model(b), legacy(b))
+        if version == "v2":
+            assert model.history is None
+            changed = snapshot | {"sales": [{"day": 9, "sold": 900, "produced": 1000, "stock": 100}]}
+            with torch.no_grad():
+                assert torch.equal(model(b), model(batch(changed, action)))
+    assert type(EconoFormer(32, "basic")) is V1
+    assert type(EconoFormer(32, "no_history")) is V2
+    assert type(EconoFormer(32, "action_attention")) is V3
+    from econoformer_v4.iql import IQL
+    agent = IQL(32)
+    assert isinstance(agent.q, V4)
+    assert isinstance(agent.v, V4)
+    assert isinstance(agent.actor, V4)

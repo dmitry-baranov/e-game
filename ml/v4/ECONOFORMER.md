@@ -26,7 +26,7 @@ DTO: [StrategySnapshot.java](../../backend/src/main/java/ru/itis/diploma/game/dt
 
 ## 3. Сеть предсказания
 
-[model.py](../src/econoformer/model.py): ширина по умолчанию 64, 4 attention heads, MLP для предприятия/рынка/действия, один self-attention слой для конкурентов без позиционных embeddings, два слоя истории с позиционными embeddings. Fusion MLP объединяет четыре вектора. Decoder соединяет состояние, действие и (в варианте action_attention) контекст конкурентов.
+[model.py](model.py): ширина по умолчанию 64, 4 attention heads, MLP для предприятия/рынка/действия, один self-attention слой для конкурентов без позиционных embeddings, два слоя истории с позиционными embeddings. Fusion MLP объединяет четыре вектора. Decoder соединяет состояние, действие и (в варианте action_attention) контекст конкурентов.
 
 | Выход | Что означает |
 |---|---|
@@ -54,7 +54,7 @@ DTO: [StrategySnapshot.java](../../backend/src/main/java/ru/itis/diploma/game/dt
 
 ![IQL](diagrams/iql.svg)
 
-[iql.py](../src/econoformer/iql.py) реализует IQL с двумя Q-головами общего action-conditioned encoder, их EMA target network, отдельными V и Gaussian actor (фиксированная дисперсия, signed-log координаты действий). Параметры по умолчанию:
+[iql.py](iql.py) реализует IQL с двумя Q-головами общего action-conditioned encoder, их EMA target network, отдельными V и Gaussian actor (фиксированная дисперсия, signed-log координаты действий). Параметры по умолчанию:
 - gamma=0.99 на игровой день, expectile=0.7, beta=3, EMA tau=0.005, actor_std=0.5.
 - масштаб reward — средний абсолютный reward train, минимум 1; долгосрочный прогноз возвращается в игровых денежных единицах.
 - V-loss: expectile от min(target Q1,Q2)−V(s).
