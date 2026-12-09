@@ -7,6 +7,7 @@ import torch
 
 from .data import ACTION, ENGINE_VERSION, SCHEMA_VERSION, TARGETS, encode, encode_action
 from .model import EconoFormer
+from .iql import IQL
 
 
 class Forecaster:
@@ -23,6 +24,12 @@ class Forecaster:
         self.model.eval()
         self.mean = saved["mean"]
         self.std = saved["std"]
+        self.agent = None
+        self.iql_stages = saved.get("iql_trained_stages", [])
+        if "iql_config" in saved:
+            self.agent = IQL(**saved["iql_config"]).to(device)
+            self.agent.load_state_dict(saved["iql_state_dict"])
+            self.agent.eval()
 
     @torch.inference_mode()
     def forecasts(self, snapshot, actions):
@@ -46,13 +53,28 @@ class Forecaster:
         prediction = self.model.score(state.expand(len(actions), -1), encoded, competitors)
         results = torch.cat([
             prediction[:, :3] * self.std + self.mean,
-            prediction[:, 3:].sigmoid(),
+            prediction[:, 3:4].sigmoid(),
         ], dim=1)
         results[:, 0].clamp_(min=0)
         results[:, 2].clamp_(min=0)
         if not results.isfinite().all():
             raise ValueError("Non-finite forecast")
-        return [dict(zip(TARGETS, values)) for values in results.cpu().tolist()]
+        response = [dict(zip(TARGETS, values)) for values in results.cpu().tolist()]
+        if self.model.quantiles:
+            q = prediction[:, 4:].reshape(-1, 3, 3) * self.std[None, :, None] + self.mean[None, :, None]
+            q[:, (0, 2), :] = q[:, (0, 2), :].clamp(min=0)
+            if not q.isfinite().all():
+                raise ValueError("Non-finite quantiles")
+            for row, qs in zip(response, q.cpu().tolist()):
+                row["quantiles"] = {name: dict(zip(("p10", "p50", "p90"), values))
+                                    for name, values in zip(TARGETS[:3], qs)}
+        if self.agent is not None and snapshot["opened"] in self.iql_stages:
+            values, policy = self.agent.candidate_scores(batched, encoded)
+            if not (values.isfinite().all() and policy.isfinite().all()):
+                raise ValueError("Non-finite IQL score")
+            for row, q, logp in zip(response, values.cpu().tolist(), policy.cpu().tolist()):
+                row.update(strategic_value=q, policy_score=logp)
+        return response
 
 
 def score_candidates(checkpoint, snapshot, actions, device="cpu"):

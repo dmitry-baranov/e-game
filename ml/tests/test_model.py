@@ -96,3 +96,72 @@ def test_rank_pairs_compare_plans_within_one_state():
     assert len(pairs) == 1
     winner, _ = pairs[0]
     assert torch.equal(winner["action"], encode(snapshot, action)["action"])
+
+
+def test_quantiles_are_ordered_and_trainable():
+    s, a = sample()
+    m = EconoFormer(32, "action_attention", quantiles=True)
+    p = m(batch(s, a))
+    assert p.shape == (1, 13)
+    q = p[:, 4:].reshape(-1, 3, 3)
+    assert (q[:, :, 1:] >= q[:, :, :-1]).all()
+    loss_fn(p, torch.tensor([[4., 100., 3., 0.]]), torch.zeros(3), torch.ones(3)).backward()
+    assert m.quantile_head.weight.grad is not None
+
+
+def test_iql_transition_and_training():
+    from econoformer.iql import IQL, Transitions
+    from torch.utils.data import DataLoader
+    s, a = sample()
+    row = dict(snapshot=s, action=a, transition_version=1, decision_day=10,
+               next_day=17, next_snapshot=s | {"day": 17}, terminal=False, reward=250.)
+    terminal = row | {"next_day": 25, "next_snapshot": None, "terminal": True}
+    ds = Transitions([row, terminal, row | {"reward": None}, row | {"next_day": 11}])
+    assert len(ds) == 2
+    b, nxt, reward, elapsed, done = next(iter(DataLoader(ds, batch_size=2)))
+    assert elapsed.tolist() == [7., 15.]
+    agent = IQL(32, reward_scale=100)
+    opt = torch.optim.AdamW([p for p in agent.parameters() if p.requires_grad], lr=.001)
+    old = next(agent.target_q.parameters()).detach().clone()
+    losses = agent.losses(b, nxt, reward, elapsed, done)
+    assert all(torch.isfinite(x) for x in losses)
+    sum(losses).backward()
+    opt.step()
+    agent.update_target()
+    assert not torch.equal(old, next(agent.target_q.parameters()))
+    assert all(p.grad is None for p in agent.target_q.parameters())
+
+
+def test_hybrid_checkpoint_and_http(tmp_path):
+    from econoformer.iql import IQL
+    from econoformer.serve import handler_for
+    from http.server import HTTPServer
+    from threading import Thread
+    from urllib.request import Request, urlopen
+    import json
+    s, a = sample()
+    config = dict(width=32, variant="action_attention", quantiles=True)
+    iql_config = dict(width=32, variant="action_attention", reward_scale=100.)
+    ckpt = tmp_path / "hybrid.pt"
+    torch.save(dict(schema_version=3, engine_version="economy-v2", trained_stages=[True],
+                    config=config, state_dict=EconoFormer(**config).state_dict(),
+                    mean=torch.zeros(3), std=torch.ones(3), iql_config=iql_config,
+                    iql_state_dict=IQL(**iql_config).state_dict(), iql_trained_stages=[True]), ckpt)
+    f = Forecaster(ckpt)
+    with HTTPServer(("127.0.0.1", 0), handler_for(f)) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            req = Request(f"http://127.0.0.1:{server.server_port}/forecast",
+                          data=json.dumps({"snapshot": s, "actions": [a, a | {"price": 140}]}).encode(),
+                          headers={"Content-Type": "application/json"})
+            with urlopen(req) as response:
+                rows = json.load(response)
+            assert len(rows) == 2
+            for row in rows:
+                q = row["capitalQuantiles"]
+                assert q["p10"] <= q["p50"] <= q["p90"]
+                assert "strategicValue" in row and row["policyScore"] <= 0
+        finally:
+            server.shutdown()
+            worker.join()

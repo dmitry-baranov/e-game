@@ -40,13 +40,17 @@ class StrategyTemplateTest {
                 new StrategyFinancialAgent(), new EconoFormerClient(new ObjectMapper(), ""), new BigDecimal("0.2"))
                 .recommend(snapshot, null);
             if (!opened) advice.getRecommendations().getFirst().setForecast(
-                new StrategyAdvice.Forecast(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, new BigDecimal("0.1")));
+                new StrategyAdvice.Forecast(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, new BigDecimal("0.1"),
+                    new StrategyAdvice.Quantiles(BigDecimal.ZERO, BigDecimal.TEN, BigDecimal.TEN),
+                    null, null, BigDecimal.TEN, BigDecimal.ZERO));
             data.put("advice", advice);
             config.getTemplate("strategies.ftlh").process(data, writer);
             assertTrue(writer.toString().contains("Торговые стратегии"));
             assertTrue(writer.toString().contains("Осторожный старт") || opened);
             if (!opened) {
                 assertTrue(writer.toString().contains("EconoFormer прогнозирует"));
+                assertTrue(writer.toString().contains("P10–P90"));
+                assertTrue(writer.toString().contains("IQL:"));
                 assertTrue(writer.toString().contains("Перенести в форму производства"));
             }
         }

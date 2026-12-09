@@ -130,12 +130,18 @@ public class StrategyCoordinator {
             for (int i = 0; i < forecasts.size(); i++) comparable.get(i).setForecast(forecasts.get(i));
             var byCapital = Comparator.comparing((StrategyAdvice.Card card) -> card.getForecast().capitalChange())
                 .thenComparing(card -> card.getForecast().cashRisk(), Comparator.reverseOrder());
+            // Project the learned IQL policy onto legal candidates instead of maximizing
+            // an offline Q-network over arbitrary, potentially unsupported actions.
+            var ranking = comparable.stream().allMatch(card -> card.getForecast().policyScore() != null)
+                ? Comparator.comparing((StrategyAdvice.Card card) -> card.getForecast().policyScore())
+                    .thenComparing(card -> card.getForecast().strategicValue()).thenComparing(byCapital)
+                : byCapital;
             return comparable.stream().filter(card -> card.getForecast().cashRisk().compareTo(maxCashRisk) <= 0)
-                .max(byCapital)
+                .max(ranking)
                 .orElseGet(() -> {
                     var lowestRisk = comparable.stream().min(Comparator
                         .comparing((StrategyAdvice.Card card) -> card.getForecast().cashRisk())
-                        .thenComparing(byCapital.reversed())).orElseThrow();
+                        .thenComparing(ranking.reversed())).orElseThrow();
                     lowestRisk.setRisk("У всех оценённых планов риск выше ориентира. Выбран план с минимальным прогнозным риском. "
                         + lowestRisk.getRisk());
                     return lowestRisk;

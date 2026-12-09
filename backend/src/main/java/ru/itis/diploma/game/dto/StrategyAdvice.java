@@ -26,11 +26,27 @@ public class StrategyAdvice {
     private String recommendedKey;
     private Boolean opening;
 
-    public record Forecast(BigDecimal sales, BigDecimal capitalChange, BigDecimal stock, BigDecimal cashRisk) {
+    public record Quantiles(BigDecimal p10, BigDecimal p50, BigDecimal p90) {
+        public boolean valid() {
+            return p10 != null && p50 != null && p90 != null &&
+                p10.compareTo(p50) <= 0 && p50.compareTo(p90) <= 0;
+        }
+    }
+
+    public record Forecast(BigDecimal sales, BigDecimal capitalChange, BigDecimal stock, BigDecimal cashRisk,
+                           Quantiles capitalQuantiles, Quantiles salesQuantiles, Quantiles stockQuantiles,
+                           BigDecimal strategicValue, BigDecimal policyScore) {
+        public Forecast(BigDecimal sales, BigDecimal capitalChange, BigDecimal stock, BigDecimal cashRisk) {
+            this(sales, capitalChange, stock, cashRisk, null, null, null, null, null);
+        }
         public boolean valid() {
             return sales != null && sales.signum() >= 0 && capitalChange != null &&
                 stock != null && stock.signum() >= 0 && cashRisk != null && cashRisk.signum() >= 0 &&
-                cashRisk.compareTo(BigDecimal.ONE) <= 0;
+                cashRisk.compareTo(BigDecimal.ONE) <= 0 &&
+                (capitalQuantiles == null || capitalQuantiles.valid()) &&
+                (salesQuantiles == null || salesQuantiles.valid() && salesQuantiles.p10().signum() >= 0) &&
+                (stockQuantiles == null || stockQuantiles.valid() && stockQuantiles.p10().signum() >= 0) &&
+                ((strategicValue == null) == (policyScore == null));
         }
     }
 

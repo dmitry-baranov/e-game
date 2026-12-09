@@ -42,6 +42,15 @@
                     изменение чистого капитала ${card.forecast.capitalChange()?string["0.##"]},
                     остаток ${card.forecast.stock()?string["0.##"]} шт.
                     и риск падения баланса до нуля или ниже ${card.forecast.cashRisk()?string.percent}.</p>
+                <#if (card.forecast.capitalQuantiles())??>
+                    <p>Прогнозный интервал P10–P90 для изменения капитала:
+                        ${card.forecast.capitalQuantiles().p10()?string["0.##"]} – ${card.forecast.capitalQuantiles().p90()?string["0.##"]};
+                        медиана ${card.forecast.capitalQuantiles().p50()?string["0.##"]}.</p>
+                </#if>
+                <#if (card.forecast.strategicValue())??>
+                    <p>IQL: оценка дисконтированного будущего изменения капитала
+                        ${card.forecast.strategicValue()?string["0.##"]} (не гарантированный результат).</p>
+                </#if>
             <#else>
                 <p>Совет по игровым правилам. Риск: <strong>${card.riskLevel}</strong>.</p>
             </#if>

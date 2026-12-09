@@ -11,6 +11,7 @@ from torch.utils.data import DataLoader
 from .data import read_rows, split_rows, BotDataset, RankPairs, TARGETS
 from . import SCHEMA_VERSION, ENGINE_VERSION
 from .model import EconoFormer
+from .iql import IQL, Transitions
 
 def move(b,device):
     return {k:v.to(device,non_blocking=True) for k,v in b.items()}
@@ -18,7 +19,15 @@ def move(b,device):
 def loss_fn(pred,y,mean,std):
     reg = nn.functional.smooth_l1_loss(pred[:,:3],(y[:,:3]-mean)/std)
     risk = nn.functional.binary_cross_entropy_with_logits(pred[:,3],y[:,3])
-    return reg + risk
+    loss = reg + risk
+    if pred.shape[1] == 13:
+        loss = loss + pinball(pred[:, 4:].reshape(-1, 3, 3), (y[:, :3] - mean) / std)
+    return loss
+
+def pinball(pred, target):
+    tau = pred.new_tensor([.1, .5, .9])
+    error = target.unsqueeze(-1) - pred
+    return torch.maximum(tau * error, (tau - 1) * error).mean()
 
 def rank_loss(model, winner, loser, device):
     winner = move(winner, device)
@@ -44,25 +53,59 @@ def rank_metrics(model, loader, device):
 
 def evaluate(model,loader,device,mean,std):
     model.eval()
-    true,preds=[],[]
+    true,preds,quantiles=[],[],[]
     total=0.
     with torch.inference_mode():
         for b,y in loader:
             y=y.to(device)
             p=model(move(b,device))
             total+=float(loss_fn(p,y,mean,std))*len(y)
-            out=torch.cat([(p[:,:3]*std+mean),p[:,3:].sigmoid()],dim=1)
+            out=torch.cat([(p[:,:3]*std+mean),p[:,3:4].sigmoid()],dim=1)
             out[:,0].clamp_(min=0)
             out[:,2].clamp_(min=0)
+            if p.shape[1] == 13:
+                q = p[:, 4:].reshape(-1, 3, 3) * std[None, :, None] + mean[None, :, None]
+                q[:, (0, 2), :] = q[:, (0, 2), :].clamp(min=0)
+                quantiles.append(q.cpu().numpy())
             true.append(y.cpu().numpy())
             preds.append(out.cpu().numpy())
     y,p=np.concatenate(true),np.concatenate(preds)
     err=p-y
-    return {"loss":total/len(y),"n":len(y),
+    metrics = {"loss":total/len(y),"n":len(y),
             "mae":dict(zip(TARGETS[:3],np.abs(err[:,:3]).mean(0).tolist())),
             "rmse":dict(zip(TARGETS[:3],np.sqrt((err[:,:3]**2).mean(0)).tolist())),
             "risk_brier":float((err[:,3]**2).mean()),"risk_prevalence":float(y[:,3].mean()),
             "risk_mean_prediction":float(p[:,3].mean())}
+    if quantiles:
+        q = np.concatenate(quantiles)
+        errors = y[:, :3, None] - q
+        tau = np.array([.1, .5, .9])
+        metrics["quantiles"] = {name: {
+            "pinball": np.maximum(tau * errors[:, i], (tau-1)*errors[:, i]).mean(0).tolist(),
+            "coverage_p10_p90": float(((y[:, i]>=q[:, i, 0]) & (y[:, i]<=q[:, i, 2])).mean()),
+            "interval_width": float((q[:, i, 2]-q[:, i, 0]).mean())
+        } for i, name in enumerate(TARGETS[:3])}
+    return metrics
+
+def iql_epoch(agent, loader, device, optimizer=None):
+    agent.train(optimizer is not None)
+    totals = np.zeros(3)
+    with torch.set_grad_enabled(optimizer is not None):
+        for b, nxt, reward, elapsed, terminal in loader:
+            losses = agent.losses(move(b, device), move(nxt, device), reward.to(device),
+                                  elapsed.to(device), terminal.to(device))
+            loss = sum(losses)
+            if not torch.isfinite(loss):
+                raise RuntimeError("Non-finite IQL loss")
+            if optimizer is not None:
+                optimizer.zero_grad(set_to_none=True)
+                loss.backward()
+                nn.utils.clip_grad_norm_(agent.parameters(), 1.)
+                optimizer.step()
+                agent.update_target()
+            totals += np.array([float(x.detach()) for x in losses]) * len(reward)
+    return dict(zip(("q_loss", "value_loss", "policy_loss"), (totals / len(loader.dataset)).tolist()))
+
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
@@ -71,6 +114,11 @@ def main():
     ap.add_argument("--variant",choices=["full","pooled","no_history","no_competitors","action_attention"],default="full")
     ap.add_argument("--objective", choices=["forecast", "rank"], default="forecast",
                     help="rank adds pairwise learning on matched alternative rollouts")
+    ap.add_argument("--iql", action="store_true", help="train an independent offline IQL policy alongside forecast")
+    ap.add_argument("--gamma", type=float, default=.99, help="discount per game day")
+    ap.add_argument("--expectile", type=float, default=.7)
+    ap.add_argument("--beta", type=float, default=3.)
+    ap.add_argument("--quantiles", action="store_true", help="add ordered P10/P50/P90 heads")
     ap.add_argument("--width",type=int,default=64)
     ap.add_argument("--batch-size",type=int,default=64)
     ap.add_argument("--epochs",type=int,default=30)
@@ -82,6 +130,10 @@ def main():
     args=ap.parse_args()
     if min(args.batch_size,args.epochs,args.patience,args.width)<=0:
         ap.error("positive sizes required")
+    if not 0 < args.gamma <= 1 or not 0 < args.expectile < 1 or args.beta <= 0:
+        ap.error("invalid IQL hyperparameters")
+    if args.iql and args.objective != "forecast":
+        ap.error("IQL requires factual trajectory data, not alternative ranking data")
     random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
     if torch.cuda.is_available(): torch.cuda.manual_seed_all(args.seed)
     device=torch.device(("cuda" if torch.cuda.is_available() else "cpu") if args.device=="auto" else args.device)
@@ -102,11 +154,21 @@ def main():
         pair_loaders = [DataLoader(RankPairs(rows), batch_size=args.batch_size, shuffle=i == 0)
                         for i, rows in enumerate((train, val, test))]
     trained_stages = sorted({r["snapshot"]["opened"] for r in train})
-    model=EconoFormer(args.width,args.variant).to(device)
+    model=EconoFormer(args.width,args.variant,quantiles=args.quantiles).to(device)
     opt=torch.optim.AdamW(model.parameters(),lr=args.lr)
+    agent = agent_opt = transition_loaders = iql_config = None
+    if args.iql:
+        transition_loaders = [DataLoader(Transitions(r), batch_size=args.batch_size, shuffle=i==0)
+                              for i, r in enumerate((train, val, test))]
+        reward_scale = max(1., float(np.mean([abs(r["reward"]) for r in transition_loaders[0].dataset.rows])))
+        iql_config = dict(width=args.width, variant=args.variant, reward_scale=reward_scale,
+                          gamma=args.gamma, expectile=args.expectile, beta=args.beta)
+        agent = IQL(**iql_config).to(device)
+        agent_opt = torch.optim.AdamW((p for p in agent.parameters() if p.requires_grad), lr=args.lr)
+        iql_stages = sorted({r["snapshot"]["opened"] for r in transition_loaders[0].dataset.rows})
     out=Path(args.out); out.mkdir(parents=True,exist_ok=True)
     ckpt=out/"model.pt"
-    best=float("inf"); stale=0; history=[]
+    best=float("inf"); stale=0; history=[]; best_iql=float("inf"); iql_state=None
     print("device",device,"parameters",sum(p.numel() for p in model.parameters()),"splits",list(map(len,(train,val,test))))
     for epoch in range(1,args.epochs+1):
         model.train(); total=0.
@@ -128,6 +190,15 @@ def main():
                 nn.utils.clip_grad_norm_(model.parameters(), 1.)
                 opt.step()
         metrics=evaluate(model,loaders[1],device,mean,std)
+        if agent is not None:
+            metrics["iql_train"] = iql_epoch(agent, transition_loaders[0], device, agent_opt)
+            metrics["iql_validation"] = iql_epoch(agent, transition_loaders[1], device)
+            # Diagnostic selection proxy only; policy quality requires held-out gameplay.
+            proxy = metrics["iql_validation"]["q_loss"] + metrics["iql_validation"]["value_loss"]
+            if proxy < best_iql:
+                best_iql = proxy
+                iql_state = {k: v.detach().cpu().clone() for k, v in agent.state_dict().items()}
+                iql_best_epoch = epoch
         selection_loss = metrics["loss"]
         if pair_loaders is not None:
             metrics.update(rank_metrics(model, pair_loaders[1], device))
@@ -137,13 +208,18 @@ def main():
         if selection_loss < best:
             best=selection_loss; stale=0
             torch.save({"schema_version":SCHEMA_VERSION,"engine_version":ENGINE_VERSION,
-                        "trained_stages":trained_stages,"objective":args.objective,"config":{"width":args.width,"variant":args.variant},
+                        "trained_stages":trained_stages,"objective":args.objective,"config":{"width":args.width,"variant":args.variant,"quantiles":args.quantiles},
                         "state_dict":model.state_dict(),"mean":mean.cpu(),"std":std.cpu(),"epoch":epoch},ckpt)
         else:
             stale+=1
-            if stale>=args.patience: break
+            if stale>=args.patience and agent is None: break
     saved=torch.load(ckpt,map_location=device,weights_only=True)
     model.load_state_dict(saved["state_dict"])
+    if agent is not None:
+        agent.load_state_dict(iql_state)
+        saved.update(iql_config=iql_config, iql_state_dict=iql_state,
+                     iql_best_epoch=iql_best_epoch, iql_trained_stages=iql_stages)
+        torch.save(saved, ckpt)
     # Test set is used only after checkpoint selection.
     with open(args.data, "rb") as source:
         dataset_hash = hashlib.file_digest(source, "sha256").hexdigest()
@@ -154,6 +230,14 @@ def main():
             "history":history,"test":evaluate(model,loaders[2],device,mean,std),
             "peak_cuda_allocated_bytes":torch.cuda.max_memory_allocated() if device.type=="cuda" else None,
             "torch_version":torch.__version__}
+    if agent is not None:
+        report["iql"] = {"config": iql_config, "best_epoch": iql_best_epoch,
+                         "transition_counts": [len(x.dataset) for x in transition_loaders],
+                         "transition_excluded": [len(r)-len(loader.dataset) for r, loader in
+                                                 zip((train, val, test), transition_loaders)],
+                         "trainable_parameters": sum(p.numel() for p in agent.parameters() if p.requires_grad),
+                         "test_diagnostics": iql_epoch(agent, transition_loaders[2], device),
+                         "selection": "validation Q+V loss; not policy performance"}
     if pair_loaders is not None:
         report["test"].update(rank_metrics(model, pair_loaders[2], device))
     (out/"report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")

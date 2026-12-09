@@ -31,11 +31,12 @@ class SequenceEncoder(nn.Module):
         return self.norm(self.blocks(z,src_key_padding_mask=~valid)[:,0])
 
 class EconoFormer(nn.Module):
-    def __init__(self, width=64, variant="full", action_features=len(ACTION)):
+    def __init__(self, width=64, variant="full", action_features=len(ACTION), quantiles=False):
         super().__init__()
         if width % 4 or variant not in ("full","pooled","no_history","no_competitors","action_attention"):
             raise ValueError("Invalid model configuration")
         self.variant = variant
+        self.quantiles = quantiles
         self.own = mlp(2*(len(OWN)+2),width,width)
         self.market = mlp(2*(len(MARKET)+1),width,width)
         self.competitors = SequenceEncoder(2*len(COMP),width,1,False,variant!="pooled")
@@ -45,6 +46,8 @@ class EconoFormer(nn.Module):
         self.action_attention = nn.MultiheadAttention(width, 4, batch_first=True) if variant == "action_attention" else None
         self.decoder = mlp(width * (3 if self.action_attention is not None else 2), width*2, width)
         self.heads = nn.ModuleList([nn.Linear(width,1) for _ in range(4)])
+        if quantiles:
+            self.quantile_head = nn.Linear(width, 9)
     def encode_state(self, b):
         own = self.own(b["own"])
         market = self.market(b["market"])
@@ -70,7 +73,14 @@ class EconoFormer(nn.Module):
                                                key_padding_mask=mask, need_weights=False)
             features.append(context[:, 0])
         z = self.decoder(torch.cat(features, dim=-1))
-        return torch.cat([head(z) for head in self.heads], dim=-1)
+        point = torch.cat([head(z) for head in self.heads], dim=-1)
+        if not self.quantiles:
+            return point
+        raw = self.quantile_head(z).reshape(-1, 3, 3)
+        median = raw[..., 1]
+        ordered = torch.stack((median - nn.functional.softplus(raw[..., 0]),
+                               median, median + nn.functional.softplus(raw[..., 2])), dim=-1)
+        return torch.cat((point, ordered.flatten(1)), dim=-1)
 
     def forward(self, batch):
         return self.score(self.encode_state(batch), batch["action"], self.competitor_tokens(batch))

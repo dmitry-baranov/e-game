@@ -33,6 +33,11 @@ def handler_for(forecaster):
                     "capitalChange": p["net_capital_change"],
                     "stock": p["ending_stock"],
                     "cashRisk": p["cash_zero_risk"],
+                    **({"capitalQuantiles": p["quantiles"]["net_capital_change"],
+                        "salesQuantiles": p["quantiles"]["sales"],
+                        "stockQuantiles": p["quantiles"]["ending_stock"]} if "quantiles" in p else {}),
+                    **({"strategicValue": p["strategic_value"], "policyScore": p["policy_score"]}
+                       if "policy_score" in p else {}),
                 } for p in predictions], allow_nan=False).encode()
             except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
                 self.send_error(422, "Invalid request or unsupported production stage")

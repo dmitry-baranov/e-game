@@ -72,6 +72,25 @@ class StrategyCoordinatorTest {
     }
 
     @Test
+    void hybridUsesPolicyAmongRiskEligiblePlansRatherThanMaximumQ() {
+        var snapshot = snapshot(7, new BigDecimal("100"), List.of());
+        var scorer = mock(EconoFormerClient.class);
+        when(scorer.forecast(eq(snapshot), anyList())).thenAnswer(invocation -> {
+            List<StrategyAdvice.Card> cards = invocation.getArgument(1);
+            return cards.stream().map(card -> {
+                var key = card.getKey();
+                var score = BigDecimal.valueOf(key.equals("HIGHER_PRICE") ? 0 : key.equals("LOWER_PRICE") ? -1 : -10);
+                var risk = new BigDecimal(key.equals("HIGHER_PRICE") ? "0.40" : "0.10");
+                return new StrategyAdvice.Forecast(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ONE, risk,
+                    null, null, null, BigDecimal.valueOf(key.equals("LOWER_PRICE") ? 1 : 100), score);
+            }).toList();
+        });
+        var advisor = new StrategyCoordinator(new StrategyMarketAgent(), new StrategyProductionAgent(),
+            new StrategyFinancialAgent(), scorer, new BigDecimal("0.20"));
+        assertEquals("LOWER_PRICE", advisor.recommend(snapshot, null).getRecommendedKey());
+    }
+
+    @Test
     void unaffordableAlternativesAreExcludedWithoutChangingInput() {
         var snapshot = snapshot(7, BigDecimal.ZERO, List.of());
         var advice = coordinator.recommend(snapshot, null);

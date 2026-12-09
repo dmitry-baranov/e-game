@@ -32,7 +32,17 @@ SELECT l.id AS decision_id, r.game_id, r.seed, r.series_id, r.market,
              END,
          c.ending_stock,
          CASE WHEN daily.min_balance <= 0 THEN 1 ELSE 0 END
-       ) AS target
+        ) AS target,
+       CASE WHEN next_decision.id IS NOT NULL THEN next_decision.snapshot_json::jsonb ELSE NULL END AS next_snapshot,
+       CASE WHEN next_decision.id IS NULL THEN r.completed_days ELSE next_decision.decision_day END AS next_day,
+       (next_decision.id IS NULL) AS terminal,
+       ((next_stats.balance - coalesce(next_stats.current_investment_credit_debt_amount,0)
+                            - coalesce(next_stats.current_business_credit_debt_amount,0))
+           - CASE WHEN l.snapshot_json::jsonb->>'opened'='false'
+                  THEN coalesce((l.snapshot_json::jsonb->>'balance')::numeric, 0)
+                  ELSE before_day.balance - coalesce(before_day.current_investment_credit_debt_amount,0)
+                                          - coalesce(before_day.current_business_credit_debt_amount,0)
+             END)::double precision AS reward
 FROM bot_decision_log l
 JOIN experiment_run r ON r.id=l.run_id
 JOIN experiment_series s ON s.id=r.series_id
@@ -42,6 +52,15 @@ LEFT JOIN statistics_info before_day ON before_day.manufacturer_id=l.manufacture
     AND before_day.trade_date=l.decision_day
 JOIN statistics_info after_day ON after_day.manufacturer_id=l.manufacturer_id
     AND after_day.trade_date=c.end_date
+LEFT JOIN LATERAL (
+    SELECT n.id, n.decision_day, n.snapshot_json
+    FROM bot_decision_log n
+    WHERE n.run_id=l.run_id AND n.manufacturer_id=l.manufacturer_id
+      AND n.outcome='ACCEPTED' AND n.decision_day>l.decision_day
+    ORDER BY n.decision_day, n.id LIMIT 1
+) next_decision ON true
+LEFT JOIN statistics_info next_stats ON next_stats.manufacturer_id=l.manufacturer_id
+    AND next_stats.trade_date=coalesce(next_decision.decision_day,r.completed_days)
 JOIN LATERAL (
     SELECT min(d.balance) AS min_balance, count(d.balance) AS observed_balances
     FROM statistics_info d
@@ -82,6 +101,7 @@ def main():
                 cursor.execute(SQL, {"series": args.series})
                 for row in cursor:
                     row["schema_version"] = SCHEMA_VERSION
+                    row["transition_version"] = 1
                     out.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
                     count += 1
                     groups.add(row["seed"])
