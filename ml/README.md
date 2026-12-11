@@ -2,7 +2,7 @@
 
 Активный этап: V1 MLP. Модель получает состояние и самостоятельно формирует параметры производственного плана. Java не создаёт ML-кандидатов, только проверяет и отображает план. Игрок подтверждает действие сам.
 
-[Архитектура и API](ARCHITECTURE.md) · [V1–V4](STAGES.md) · [Эксперименты](TRAINING.md) · [Notebook V1](v1/EconoFormer.ipynb)
+[Архитура и API](ARCHITECTURE.md) · [V1–V4](STAGES.md) · [Эксперименты](TRAINING.md) · [Notebook V1](v1/notebooks/00_Quickstart.ipynb)
 
 Историческая архитектура, в которой Java генерировала варианты, а модель их оценивала: [архив Action Evaluator](archive/action-evaluator/README.md). Не входит в действующую архитектуру.
 
@@ -80,7 +80,7 @@ econo-train --data data/bots.jsonl --out artifacts/v1-smoke --version v1 --width
 econo-train --data data/bots.jsonl --out artifacts/v1 --version v1 --width 64 --epochs 30 --device auto --validation-only
 ```
 
-Подбор на validation; после фиксации параметров — повторить без --validation-only для финального test. Модель model.pt и report.json в --out. Для других версий --version v2/v3/v4 и отдельные артефакты. Полные переходы обязательны для V4. Старые прогнозные checkpoint не поддерживают /recommend, нужно переобучить.
+Подбор выполняется на validation. После выбора по validation-играм зафиксируйте checkpoint и оцените **его же** на независимом test без повторного обучения; порядок и команды — в [протоколе V1](v1/RESEARCH.md#8-research-results-и-финальный-test). Если test уже использовался для подбора, нужен новый независимый test. Модель `model.pt` и `report.json` находятся в `--out`. Для других версий используйте отдельные артефакты. Полные переходы обязательны для V4. Старые прогнозные checkpoint не поддерживают `/recommend`, нужно переобучить.
 
 ## 4. Проверка и запуск
 
@@ -95,4 +95,3 @@ snapshot.json — объект с snapshot и необязательным maxCa
 Устаревшие forecast/rank оставлены отдельными экспериментальными методами: --objective forecast или --objective rank, econo-score --forecast. Они не используются Java для рекомендации.
 
 Проверка в играх и сравнение моделей описаны в TRAINING.md. Реальных результатов обучения пока нет.
-

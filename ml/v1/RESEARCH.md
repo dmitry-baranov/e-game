@@ -16,7 +16,7 @@ python -m pytest -q
 mkdir -p artifacts/v1-research
 ```
 
-Четыре ноутбука: [EDA](notebooks/01_EDA.ipynb), [Baseline](notebooks/02_Training.ipynb),
+Для краткого знакомства — [Quickstart](notebooks/00_Quickstart.ipynb). Четыре исследовательских ноутбука: [EDA](notebooks/01_EDA.ipynb), [Baseline](notebooks/02_Training.ipynb),
 [Tuning](notebooks/03_Hyperparameter_Tuning.ipynb), [Evaluation](notebooks/04_Evaluation.ipynb).
 Команды ниже эквивалентны ноутбукам и доступны без Jupyter.
 

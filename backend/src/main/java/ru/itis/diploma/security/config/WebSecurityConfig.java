@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.rememberme.JdbcTokenRepositoryImpl;
 import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository;
+import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationFilter;
 
 import javax.sql.DataSource;
 
@@ -35,6 +36,7 @@ public class WebSecurityConfig {
                 .anyRequest().authenticated())
             .rememberMe(remember -> remember.rememberMeParameter("rememberMe")
                 .tokenRepository(tokenRepository()).tokenValiditySeconds(60 * 60 * 24 * 30))
+            .addFilterBefore(new RememberMeFailureFilter(), RememberMeAuthenticationFilter.class)
             .formLogin(form -> form.loginPage("/sign-in").defaultSuccessUrl("/profile")
                 .failureUrl("/sign-in?error").usernameParameter("email").passwordParameter("password"))
             .logout(logout -> logout.logoutUrl("/logout")

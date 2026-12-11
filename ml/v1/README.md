@@ -1,5 +1,33 @@
 # V1 — MLP
 
+## С чего начать
+
+| Задача | Где смотреть |
+|---|---|
+| Понять архитектуру V1 | [model.py](model.py), [общая архитектура](../ARCHITECTURE.md) |
+| Быстро познакомиться с обучением и рекомендацией | [00 — Quickstart](notebooks/00_Quickstart.ipynb) |
+| Провести воспроизводимое исследование | [RESEARCH.md](RESEARCH.md) |
+| Изучить датасет | [01 — EDA](notebooks/01_EDA.ipynb) |
+| Проверить baseline | [02 — Baseline](notebooks/02_Training.ipynb) |
+| Подобрать гиперпараметры | [03 — Tuning](notebooks/03_Hyperparameter_Tuning.ipynb) |
+| Сравнить модели в игре и оценить test | [04 — Evaluation](notebooks/04_Evaluation.ipynb) |
+
+Ноутбуки вызывают реализацию из Python-модулей и по умолчанию не запускают экспорт или обучение.
+Перед запуском укажите существующие пути к данным и артефактам; для новых запусков используйте отдельные директории.
+Общий код экспорта, подготовки данных, обучения и сервиса находится в `../src/econoformer/`.
+
+```text
+Игры ботов → датасет → EDA → baseline → tuning на validation
+                                          ↓
+                       validation-игры → выбор checkpoint → независимый test
+```
+
+`research.py` реализует аудит, метрики и tuning; `gameplay.py` выгружает фактические результаты игр;
+`results.py` фиксирует выбор и итоговую оценку; `visualize.py` создаёт графики и публикует метрики.
+Датасеты и артефакты находятся локально в `../data/` и `../artifacts/` и не входят в Git.
+
+## Модель
+
 Вход: Собственное предприятие + рынок.
 
 Два MLP → fusion → линейная голова восьми параметров. Reward-weighted BC, штраф за наблюдаемый риск. История и конкуренты игнорируются. Численного прогноза нет.
@@ -11,9 +39,4 @@
 econo-train --version v1 --data data/bots.jsonl --out artifacts/v1 --validation-only
 ```
 
-[Общая архитектура](../ARCHITECTURE.md) · [Обучение](../TRAINING.md)
-
-
-## Исследовательский контур
-
-[Пошаговый план: EDA, обучение, tuning, оценка в игре и Grafana](RESEARCH.md).
+[Общая архитектура](../ARCHITECTURE.md) · [Обучение](../TRAINING.md) · [Исследование и Grafana](RESEARCH.md)

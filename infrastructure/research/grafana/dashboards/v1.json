@@ -137,7 +137,7 @@
     {
       "id": 2,
       "title": "Распределение признака",
-      "description": "",
+      "description": "Подписи оси прорежены для читаемости; точное значение интервала и число наблюдений доступны при наведении.",
       "type": "barchart",
       "datasource": {
         "type": "postgres",
@@ -177,9 +177,11 @@
         "tooltip": {
           "mode": "multi"
         },
-        "orientation": "auto",
+        "orientation": "vertical",
         "stacking": "none",
-        "showValue": "never"
+        "showValue": "never",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 100
       }
     },
     {
