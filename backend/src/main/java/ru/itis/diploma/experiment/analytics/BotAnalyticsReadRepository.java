@@ -268,7 +268,7 @@ public class BotAnalyticsReadRepository {
             """, runId, decisionId);
     }
 
-    /** On-demand audit using the SQL eligibility conditions of ml/export.py. */
+    /** On-demand audit using the SQL eligibility conditions of ml/src/econoformer/export.py. */
     public List<Map<String, Object>> trainingCoverage(long seriesId) {
         return jdbc.queryForList("""
             WITH logs AS (

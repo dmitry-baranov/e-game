@@ -183,7 +183,7 @@ def test_stage1_training_and_holdout(tmp_path, monkeypatch):
     reports = []
     for seed, validation_only in ((1, True), (2, False)):
         out = tmp_path / f"stage1-{seed}"
-        argv = ["train.py", "--data", str(data), "--out", str(out), "--variant", "basic", "--objective", "forecast",
+        argv = ["econo-train", "--data", str(data), "--out", str(out), "--variant", "basic", "--objective", "forecast",
                 "--device", "cpu", "--width", "16", "--batch-size", "4", "--epochs", "1",
                 "--seed", str(seed), "--split-seed", "42"]
         if validation_only:
@@ -269,7 +269,7 @@ def test_direct_policies_train_and_recommend(tmp_path, monkeypatch):
     assert "action" not in encode_state(snapshot)
     for version in ("v1", "v2", "v3", "v4"):
         out = tmp_path / version
-        monkeypatch.setattr(sys, "argv", ["train.py", "--data", str(data), "--out", str(out),
+        monkeypatch.setattr(sys, "argv", ["econo-train", "--data", str(data), "--out", str(out),
             "--version", version, "--device", "cpu", "--width", "16", "--batch-size", "4",
             "--epochs", "1", "--validation-only"])
         main()

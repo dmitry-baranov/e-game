@@ -8,6 +8,11 @@
 
 [Исследовательский контур V1: notebooks, подбор, gameplay и Grafana](v1/RESEARCH.md).
 
+После установки пакета используйте `econo-export`, `econo-train` и `econo-score`.
+Для запуска через Python доступны те же точки входа: `python -m econoformer.export`,
+`python -m econoformer.train` и `python -m econoformer.score`.
+Корневые скрипты `python export.py`, `python train.py` и `python score.py` больше не поддерживаются.
+
 ## 1. Установка на сервере RTX 5060 8 GB
 
 Из корня репозитория:
